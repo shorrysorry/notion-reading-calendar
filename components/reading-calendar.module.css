@@ -1,0 +1,274 @@
+.root {
+  --cover-width: 44px;
+  --bar-row: 22px;
+  --pad: 16px;
+  container-type: inline-size;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--pad);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+}
+
+.navButton {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.navButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.status {
+  min-height: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.status p {
+  margin-bottom: 6px;
+}
+
+.weekdays,
+.weekGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekdays {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.week {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+
+.weekGrid {
+  row-gap: 2px;
+  min-height: 72px;
+  align-items: start;
+}
+
+.dayNumber {
+  font-size: 0.75rem;
+  color: var(--muted);
+  padding: 4px 4px 2px;
+  text-align: right;
+}
+
+.today {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 막대: 터치 영역(버튼)과 색 띠를 분리한다 */
+.bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--bar-row);
+  padding: 2px 1px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.barBand {
+  display: block;
+  width: 100%;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  line-height: 16px;
+  color: #3a3a3a;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.coverCell {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.cover {
+  width: var(--cover-width);
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.coverText {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 1px solid var(--line);
+  font-size: 0.6rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.coverText span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.moreCovers {
+  max-width: 100%;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  font-size: 0.7rem;
+  color: var(--accent);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.moreBars {
+  display: block;
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+
+.panel {
+  /* 떠 있는 표지를 패널 안에 가둔다 */
+  display: flow-root;
+  margin: 6px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.panelHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.panelTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.detailCover {
+  float: left;
+  width: 64px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  margin-right: 12px;
+  border-radius: 4px;
+}
+
+.detailList {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+
+.detailList dt {
+  color: var(--muted);
+}
+
+.moreList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.message {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.message a,
+.message button {
+  margin-top: 8px;
+  display: inline-block;
+}
+
+.undated {
+  margin-top: 12px;
+}
+
+.undatedTitle {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* 좁은 위젯(480px 미만): 외곽 여백 8px, 표지 최대 28px. JS의 layoutLimits와 같은 측정값으로 켠다 */
+.narrow {
+  --pad: 8px;
+  --cover-width: 28px;
+}
+
+.narrow .header {
+  flex-wrap: wrap;
+}
