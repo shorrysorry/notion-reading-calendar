@@ -1,5 +1,75 @@
 # 노션 독서 캘린더 위젯 · 구현 명세 v2.1
 
+## 0. 진행 현황 (2026-12-08 기준)
+
+> 다시 시작할 때 이 절부터 읽는다. 아래 §1~§12는 명세 원문이고, 구현하면서 명세와 달라진 점은 0-3에 모았다.
+
+### 0-1. 어디까지 됐나
+
+| §10 순서 | 작업 | 상태 | 커밋 | 검수 |
+|---|---|---|---|---|
+| 1 | 날짜 유틸, 정규화·중복 정리, 구간 배치 | ✅ 완료 | `30b5dea` | U01~U09 단위 테스트 16개 통과 |
+| 2 | 데모 어댑터, API, 월간 UI | ✅ 완료 | `b308a53` | W01~W04 + 추가 3개, 브라우저 테스트 13개 통과 |
+| — | Vercel 데모 배포 + 노션 임베드 시험 | ⏳ **사용자 진행 예정** | — | 0-2의 1번 |
+| 3 | 로컬 실데이터 연결 (노션 어댑터) | ⬜ 시작 전 | — | N01, N02 |
+| 4 | 테스트 복제본에서 시작·완독 입력 검증 | ⬜ 시작 전 | — | N04 |
+| 5 | Vercel 실데이터 배포와 Book 페이지 임베드 | ⬜ 시작 전 | — | M01, N03 |
+
+**단계 A(로컬 데모)는 완료**됐다. 작업 1·2는 모두 별도 에이전트의 독립 리뷰를 거쳐 지적 사항(작업 1: 7건, 작업 2: 7건)을 반영한 뒤 push했다. `tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e`, `npm run build`가 모두 통과한다.
+
+### 0-2. 다시 시작할 때 순서
+
+1. **Vercel 데모 배포 (사용자)**
+   1. vercel.com → Add New → Project → 이 레포를 Import한다. 환경 변수 없이 Deploy한다 (`CALENDAR_SOURCE` 기본값이 `demo`).
+   2. 배포 주소의 `/widget`을 노션 Book 페이지에 `/embed`로 넣고, 노션 웹·데스크톱·안드로이드 앱에서 열린다는 것을 확인한다.
+   3. 배포 주소를 Claude에 주고 아래 확인을 요청한다:
+      - `curl -sI <주소>/api/calendar`의 `cache-control`과 `x-vercel-cache`(두 번째 요청이 HIT인지)
+      - `/widget`에 `X-Frame-Options`가 없는지
+      - 임베드 높이 실측
+2. **작업 3 사전 준비 (사용자, 약 30분)**
+   1. 노션 integration(내부 연결)을 만들고 토큰을 받는다.
+   2. 세 원본 DB(`Book - List`, `Book - done`, `Book - ongoing`)를 테스트용으로 복제하고, 복제본에 integration을 읽기 권한으로 연결한다 (§5-1).
+   3. 복제본의 데이터 소스 ID 3개를 확인한다 (§5-1의 `GET /v1/databases/{id}` → `data_sources[]`).
+   4. 레포 루트에 `.env.local`을 만들어 값을 넣는다 (§4의 형식, `CALENDAR_SOURCE=notion`). 이 파일은 커밋되지 않는다.
+3. **작업 3 구현 (Claude)**: `lib/calendar/notion.ts`를 만들고, `lib/calendar/repository.ts`의 notion 분기에 연결한다. 이때 0-4의 이월 항목을 함께 처리한다.
+4. 작업 4 → 작업 5 순서는 §10 그대로다.
+
+### 0-3. 구현하면서 명세와 달라졌거나 구체화된 점
+
+| 항목 | 내용 |
+|---|---|
+| Next.js 버전 | 16.5.1, React 19.3.1. `create-next-app`이 `cacheComponents: true`를 기본으로 켠다. `GET` 라우트는 요청 URL을 읽어서 요청마다 실행된다 (빌드 결과 `ƒ /api/calendar`). |
+| `@types/node` | 20 → 22. vitest 5가 22 이상을 요구한다. 로컬 Node는 22.23.4. |
+| `/` 경로 | `/widget`으로 리다이렉트한다. |
+| 너비 기준 | 480px 경계는 위젯 루트의 border-box 너비(여백 포함)로 잰다. JS 한도(`layoutLimits`)와 CSS 좁은 화면 스타일(`.narrow`)이 같은 측정값을 쓴다. |
+| 월 이동 URL | `history.replaceState(history.state, …)`로 `?month=`만 바꾼다. 다른 파라미터·해시와 Next 라우터 상태는 유지한다. |
+| 표지 재시도 | 조회에 성공하면(새로고침 포함) 깨진 표지 표시를 초기화하고 새 URL로 다시 시도한다. |
+| 서버 전용 | `lib/calendar/repository.ts`는 `import 'server-only'`로 클라이언트 번들에 들어가지 않게 막았다. |
+| API 판정 순서 | 반복·잘못된 `month`(400)를 설정 확인(500)보다 먼저 판단한다. |
+| 정규화 로그 | 숨긴 중복·미래 시작·버린 시작일 개수를 `[calendar] 정규화:` 로그로 남긴다 (데모는 매 요청 중복 2건). |
+| 날짜 파싱 | 오프셋은 `Z`, `±HH:MM`, `±HHMM`을 받는다. 시간 부분 형식이 틀리면 null이다. |
+| 테스트 서버 | Playwright는 `npm run build && npm run start`로 `127.0.0.1:3000`에 띄운다. 이미 떠 있으면 재사용한다. |
+
+### 0-4. 작업 3으로 넘긴 항목
+
+- §7의 날짜 **범위** 값 처리: 완독 `날짜`는 범위의 끝, `독서 시작일`은 범위의 첫날. 둘 다 어댑터에서 `start`/`end`를 골라 `normalizeNotionDate`에 넘긴다.
+- §5-7 연결된 도서 누락: 그 관계만 건너뛰고, 사유별 개수를 로그에 남긴다.
+- 노션 오류는 `SourceUnavailableError`, 설정 문제(속성 유형 불일치 등)는 `SourceConfigurationError`로 던진다. 로그에는 HTTP 상태와 오류 코드만 남긴다.
+- N01 모의 API 테스트(페이지네이션, incomplete, 일부 소스 실패)는 `tests/` 아래 `*.test.ts`로 작성한다.
+
+### 0-5. 아직 검증하지 않은 것
+
+- Vercel CDN이 `s-maxage=60`을 실제로 지키는지 → 0-2의 1-3에서 `x-vercel-cache`로 확인한다.
+- 노션 데스크톱·안드로이드 앱 임베드 → 0-2의 1-2에서 확인한다.
+- W03의 "늦게 도착한 응답 무시": 테스트는 이전 요청이 취소되는 것까지만 확인한다. 취소가 안 된 채 응답이 도착하는 경우는 코드에서 `signal.aborted` 확인으로 막아 두었다.
+- §11 열린 결정 2건은 기본값으로 구현했다 (오래된 진행 중 책은 계속 표시, 제목·표지·날짜 공개).
+
+### 0-6. 로컬 작업 환경
+
+- 경로: `~/dev/notion-reading-calendar`. 원격은 `https://shorrysorry@github.com/shorrysorry/notion-reading-calendar.git`이다. 원격 주소에 계정명을 넣어야 keychain이 개인 계정(`shorrysorry`)의 인증을 쓴다.
+- 이 레포의 로컬 git 작성자는 `shorrysorry` / GitHub noreply 이메일로 설정돼 있다. 공개 레포라 회사 계정이 커밋에 남지 않게 하기 위해서다.
+- `docs/plan-v1.md`는 참고용 v1 원본이다. 노션 ID와 링크는 가려져 있다.
+
 ## 1. 만들 제품과 완료 조건
 
 노션 Book 페이지 안에 이번 달에 읽은 책을 보여 주는 달력을 임베드한다. **완독일에는 책 표지, 읽은 기간에는 색 막대**를 표시한다. 표지나 막대를 누르면 상세와 노션 원본 링크가 열린다. 책 추가·수정은 기존 노션 흐름으로 하고, 위젯은 읽기 전용이다.
