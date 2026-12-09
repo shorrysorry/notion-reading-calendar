@@ -5,15 +5,18 @@ import { normalizeCalendar } from '@/lib/calendar/normalize'
 import {
   resolveSource,
   SourceConfigurationError,
+  SourceUnavailableError,
   type CalendarSource,
 } from '@/lib/calendar/repository'
 import type { ErrorResponse } from '@/lib/calendar/types'
 
-const SUCCESS_CACHE = 'public, s-maxage=60, stale-while-revalidate=300'
+const DEMO_CACHE = 'public, s-maxage=60, stale-while-revalidate=300'
 
-function errorResponse(status: number, code: ErrorResponse['error']['code'], message: string) {
+function errorResponse(status: number, code: ErrorResponse['error']['code'], message: string, retryAfter?: string) {
   const body: ErrorResponse = { error: { code, message } }
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  if (retryAfter) headers.set('Retry-After', retryAfter)
+  return Response.json(body, { status, headers })
 }
 
 export async function GET(request: NextRequest) {
@@ -28,8 +31,8 @@ export async function GET(request: NextRequest) {
   let source: CalendarSource
   try {
     source = resolveSource()
-  } catch (error) {
-    console.error('[calendar] 설정 오류:', error instanceof Error ? error.message : 'unknown')
+  } catch {
+    console.error('[calendar] SOURCE_CONFIGURATION')
     return errorResponse(500, 'SOURCE_CONFIGURATION', '달력 설정에 문제가 있습니다')
   }
 
@@ -41,16 +44,16 @@ export async function GET(request: NextRequest) {
     raw = await source.load()
   } catch (error) {
     if (error instanceof SourceConfigurationError) {
-      console.error('[calendar] 설정 오류:', error.message)
+      console.error('[calendar] SOURCE_CONFIGURATION')
       return errorResponse(500, 'SOURCE_CONFIGURATION', '달력 설정에 문제가 있습니다')
     }
-    // 응답 원문은 기록하지 않는다 (어댑터가 상태·코드만 담은 메시지를 던진다)
-    console.error('[calendar] 원본 조회 실패:', error instanceof Error ? error.message : 'unknown')
-    return errorResponse(503, 'SOURCE_UNAVAILABLE', '독서 기록을 불러오지 못했습니다')
+    const unavailable = error instanceof SourceUnavailableError ? error : null
+    console.error('[calendar] SOURCE_UNAVAILABLE', unavailable?.code, unavailable?.status)
+    return errorResponse(503, 'SOURCE_UNAVAILABLE', '독서 기록을 불러오지 못했습니다', unavailable?.retryAfter)
   }
 
   const { response, stats } = normalizeCalendar(raw, today, month)
   if (Object.values(stats).some((n) => n > 0)) console.info('[calendar] 정규화:', JSON.stringify(stats))
 
-  return Response.json(response, { headers: { 'Cache-Control': SUCCESS_CACHE } })
+  return Response.json(response, { headers: { 'Cache-Control': source.mode === 'demo' ? DEMO_CACHE : 'no-store' } })
 }

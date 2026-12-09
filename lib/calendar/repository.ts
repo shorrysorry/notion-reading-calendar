@@ -3,28 +3,22 @@
 import 'server-only'
 import { todayInSeoul } from './date'
 import { DEMO_ENTRIES, DEMO_TODAY } from './fixture'
+import { loadNotionEntries } from './notion'
+import { SourceConfigurationError } from './source-errors'
 import type { Entry, LocalDate } from './types'
 
+export { SourceConfigurationError, SourceUnavailableError } from './source-errors'
+
 export type CalendarSource = {
+  mode: 'demo' | 'notion'
   /** 요청 시점의 오늘. 데모는 고정일, 노션은 한국 시간 */
   today(): LocalDate
   /** 공통 후처리 전 항목 전체. 실패하면 SourceUnavailableError */
   load(): Promise<Entry[]>
 }
 
-/** 설정 오류 (500). 메시지에 토큰·ID 값을 넣지 않는다 */
-export class SourceConfigurationError extends Error {}
-/** 원본 조회 실패 (503) */
-export class SourceUnavailableError extends Error {}
-
-const NOTION_KEYS = [
-  'NOTION_TOKEN',
-  'NOTION_BOOKS_DATA_SOURCE_ID',
-  'NOTION_DONE_DATA_SOURCE_ID',
-  'NOTION_ONGOING_DATA_SOURCE_ID',
-] as const
-
 const demoSource: CalendarSource = {
+  mode: 'demo',
   today: () => DEMO_TODAY,
   load: async () => DEMO_ENTRIES,
 }
@@ -32,14 +26,17 @@ const demoSource: CalendarSource = {
 export function resolveSource(env: Record<string, string | undefined> = process.env): CalendarSource {
   const mode = env.CALENDAR_SOURCE || 'demo'
   if (mode === 'demo') return demoSource
-  if (mode !== 'notion') throw new SourceConfigurationError('CALENDAR_SOURCE는 demo 또는 notion이어야 합니다')
-  const missing = NOTION_KEYS.filter((key) => !env[key])
-  if (missing.length > 0) throw new SourceConfigurationError(`notion 모드에 필요한 값이 없습니다: ${missing.join(', ')}`)
-  // 노션 어댑터는 작업 3에서 연결한다
+  if (mode !== 'notion') throw new SourceConfigurationError()
+  const {
+    NOTION_TOKEN: token,
+    NOTION_BOOKS_DATA_SOURCE_ID: booksId,
+    NOTION_DONE_DATA_SOURCE_ID: doneId,
+    NOTION_ONGOING_DATA_SOURCE_ID: ongoingId,
+  } = env
+  if (!token || !booksId || !doneId || !ongoingId) throw new SourceConfigurationError()
   return {
-    today: () => todayInSeoul(),
-    load: async () => {
-      throw new SourceConfigurationError('notion 어댑터가 아직 연결되지 않았습니다')
-    },
+    mode: 'notion',
+    today: todayInSeoul,
+    load: () => loadNotionEntries({ token, booksId, doneId, ongoingId }),
   }
 }

@@ -12,10 +12,10 @@
 |---|---|---|
 | A. 로컬 데모 | 샘플 데이터로 동작하는 월간 달력 | ✅ 완료 |
 | — | 데모 배포와 노션 임베드 시험 | ⏳ 배포 방식 결정 전 |
-| B. 로컬 실데이터 | 노션 어댑터 연결 (작업 3·4) | ⬜ 시작 전 |
+| B. 로컬 실데이터 | 노션 어댑터 연결 (작업 3·4) | ⏳ N01·N02 통과, N04 대기 |
 | C. 배포·임베드 | 실데이터를 배포하고 Book 페이지에 임베드 (작업 5) | ⬜ 시작 전 |
 
-다시 시작하는 순서와 상세 현황은 [`docs/plan.md` §0](docs/plan.md#0-진행-현황-2026-12-08-기준)에 있습니다.
+다시 시작하는 순서와 상세 현황은 [`docs/plan.md` §0](docs/plan.md#0-진행-현황-2026-12-09-기준)에 있습니다.
 각 단계의 필수 결정과 기록 위치는 [`docs/plan.md` §11](docs/plan.md#11-단계별-필수-결정)에 있습니다.
 
 ## 실행
@@ -44,7 +44,7 @@ NOTION_DONE_DATA_SOURCE_ID=
 NOTION_ONGOING_DATA_SOURCE_ID=
 ```
 
-노션 어댑터는 아직 연결 전이라 현재 `notion` 모드에서는 설정 오류(500)를 반환합니다.
+노션 어댑터는 모의 API와 Notion 테스트 복제본에서 검증했습니다. 로컬 실데이터 모드는 읽기 권한이 있는 연결을 사용합니다.
 
 ## API
 
@@ -53,6 +53,7 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 | 상황 | 상태 코드 | Cache-Control |
 |---|---|---|
 | 성공 (현재 데모) | 200 | `public, s-maxage=60, stale-while-revalidate=300` |
+| 성공 (로컬 실데이터) | 200 | `no-store` |
 | `month` 형식 오류, 범위 밖(1900-01~2099-12), 중복 지정 | 400 | `no-store` |
 | 설정 오류 | 500 | `no-store` |
 | 원본 조회 실패 | 503 | `no-store` |
@@ -84,6 +85,7 @@ npm run build
 | `lib/calendar/layout.ts` | 주 단위 배치, 막대 자리 배정, 너비별 표시 한도 |
 | `lib/calendar/repository.ts` | 환경 변수에 따라 데모 또는 노션 소스 선택 (서버 전용) |
 | `lib/calendar/fixture.ts` | 데모 데이터 |
+| `lib/calendar/notion.ts` | Notion 스키마 검증, 페이지네이션, 도서 관계 연결 (서버 전용) |
 
 ## 문서
 
