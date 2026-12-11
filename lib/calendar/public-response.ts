@@ -13,6 +13,7 @@ export function publicCalendarResponse(response: CalendarResponse, scope: Public
   return {
     month: response.month,
     today: response.today,
+    fetchedAt: response.fetchedAt,
     entries: publicCalendarEntries(response.entries, scope),
     undatedOngoing: publicCalendarEntries(response.undatedOngoing, scope).map((entry) => ({
       ...entry, status: 'ongoing', start: null, end: null,

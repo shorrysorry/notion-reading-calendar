@@ -22,52 +22,65 @@ function monthLabel(month: Month): string {
   return `${y}년 ${m}월`
 }
 
+const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
 const pagesBasePath = process.env.NEXT_PUBLIC_CALENDAR_BASE_PATH || ''
 
 async function fetchCalendar(month: Month | null, signal: AbortSignal): Promise<CalendarResponse> {
   if (process.env.NEXT_PUBLIC_CALENDAR_PAGES === '1') {
     const response = await fetch(`${pagesBasePath}/calendar-data.json`, { signal, cache: 'no-cache' })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const snapshot: { entries: Entry[] } = await response.json()
+    const snapshot: { entries: Entry[]; fetchedAt?: string } = await response.json()
     const today = todayInSeoul()
-    return normalizeCalendar(snapshot.entries, today, month ?? monthOf(today), { independentSessions: true }).response
+    const { response: calendar } = normalizeCalendar(snapshot.entries, today, month ?? monthOf(today), { independentSessions: true })
+    return { ...calendar, fetchedAt: snapshot.fetchedAt }
   }
   const res = await fetch(month ? `/api/calendar?month=${month}` : '/api/calendar', { signal })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
 
-function ThemeSelect() {
-  const selectRef = useRef<HTMLSelectElement>(null)
-
-  useLayoutEffect(() => {
-    if (selectRef.current) selectRef.current.value = document.documentElement.dataset.theme ?? 'system'
-  }, [])
-
+function ThemeToggle() {
   return (
-    <select
-      ref={selectRef}
-      aria-label="화면 테마"
-      className={styles.themeSelect}
-      defaultValue="system"
-      onChange={({ currentTarget }) => {
-        const theme = currentTarget.value
+    <button
+      type="button"
+      className={`${styles.navButton} ${styles.themeToggle}`}
+      onClick={() => {
         const { dataset } = document.documentElement
-        if (theme === 'system') delete dataset.theme
-        else dataset.theme = theme
+        const isDark = dataset.theme === 'dark'
+          || (dataset.theme === undefined && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        const theme = isDark ? 'light' : 'dark'
+        dataset.theme = theme
 
         try {
-          if (theme === 'system') localStorage.removeItem('reading-calendar-theme')
-          else localStorage.setItem('reading-calendar-theme', theme)
+          localStorage.setItem('reading-calendar-theme', theme)
         } catch {
           // 저장소가 차단된 임베드에서도 현재 화면에는 테마를 적용한다.
         }
       }}
     >
-      <option value="system">시스템</option>
-      <option value="light">라이트</option>
-      <option value="dark">다크</option>
-    </select>
+      <span className={styles.themeLight}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <span className={styles.screenReaderOnly}>라이트 모드 · 화면 테마 전환</span>
+      </span>
+      <span className={styles.themeDark}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
+        </svg>
+        <span className={styles.screenReaderOnly}>다크 모드 · 화면 테마 전환</span>
+      </span>
+    </button>
   )
 }
 
@@ -174,7 +187,8 @@ export default function ReadingCalendar() {
 
   const baseMonth = pendingMonth && pendingMonth !== 'initial' ? pendingMonth : calendar.month
   const thisMonth = monthOf(calendar.today)
-  const empty = calendar.entries.length === 0
+  const refreshing = pendingMonth === calendar.month
+  const fetchedTime = calendar.fetchedAt ? Date.parse(calendar.fetchedAt) : NaN
 
   const renderCover = (entry: DoneEntry) => {
     const broken = !entry.coverUrl || brokenCovers.has(entry.id)
@@ -198,37 +212,25 @@ export default function ReadingCalendar() {
   return (
     <div className={isNarrow ? `${styles.root} ${styles.narrow}` : styles.root} ref={rootRef}>
       <header className={styles.header}>
-        <h2 className={styles.title}>{monthLabel(calendar.month)}</h2>
-        <div className={styles.headerControls}>
-          <ThemeSelect />
-          <nav className={styles.nav} aria-label="월 이동">
-            <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
-              ‹
-            </button>
-            <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
-              이번 달
-            </button>
-            <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
-              ›
-            </button>
-            <button type="button" className={styles.navButton} aria-label="새로고침" onClick={() => go(calendar.month)}>
-              ↻
-            </button>
-          </nav>
+        <div className={styles.headerStart}>
+          <ThemeToggle />
+          <h2 className={styles.title}>{monthLabel(calendar.month)}</h2>
         </div>
+        <nav className={styles.nav} aria-label="월 이동">
+          <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
+            ‹
+          </button>
+          <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
+            이번 달
+          </button>
+          <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
+            ›
+          </button>
+          <button type="button" className={`${styles.navButton} ${styles.refreshButton}`} aria-label="새로고침" aria-busy={refreshing} onClick={() => go(calendar.month)}>
+            {refreshing ? '…' : '↻'}
+          </button>
+        </nav>
       </header>
-
-      <div className={styles.status} aria-live="polite">
-        {pendingMonth && pendingMonth !== 'initial' ? <p>{monthLabel(pendingMonth)} 불러오는 중…</p> : null}
-        {loadError ? (
-          <p role="alert">
-            {loadError.month ? `${monthLabel(loadError.month)}을 ` : ''}불러오지 못했어요.{' '}
-            <button type="button" className={styles.textButton} onClick={() => go(loadError.month)}>
-              다시 시도
-            </button>
-          </p>
-        ) : null}
-      </div>
 
       <div className={styles.weekdays} aria-hidden="true">
         {WEEKDAYS.map((d) => (
@@ -237,6 +239,11 @@ export default function ReadingCalendar() {
       </div>
 
       <div className={styles.monthGrid}>
+        <div className={styles.loadingOverlay} role="status">
+          {pendingMonth && pendingMonth !== 'initial' ? (
+            <span>{monthLabel(pendingMonth)} 불러오는 중…</span>
+          ) : null}
+        </div>
         {layout.weeks.map((week, weekIndex) => {
           const laneCount = week.segments.reduce((count, { lane }) => Math.max(count, lane + 1), 0)
           const rows = laneCount > 0 ? `max-content repeat(${laneCount}, var(--bar-row)) 1fr` : 'max-content 1fr'
@@ -291,8 +298,6 @@ export default function ReadingCalendar() {
         })}
       </div>
 
-      {empty ? <p className={styles.message}>이번 달에 표시할 독서 기록이 없어요</p> : null}
-
       {calendar.undatedOngoing.length > 0 ? (
         <section className={styles.undated} aria-label="시작일 미기록">
           <h3 className={styles.undatedTitle}>시작일 미기록</h3>
@@ -303,6 +308,21 @@ export default function ReadingCalendar() {
           </ul>
         </section>
       ) : null}
+      <footer className={styles.footer}>
+        <div aria-live="polite">
+          {loadError ? (
+            <p role="alert">
+              {loadError.month ? `${monthLabel(loadError.month)}을 ` : ''}불러오지 못했어요.{' '}
+              <button type="button" className={styles.textButton} onClick={() => go(loadError.month)}>
+                다시 시도
+              </button>
+            </p>
+          ) : null}
+        </div>
+        {Number.isFinite(fetchedTime) ? (
+          <p>데이터 갱신 <time dateTime={calendar.fetchedAt}>{updatedAtFormat.format(fetchedTime)} (한국 시간)</time></p>
+        ) : null}
+      </footer>
     </div>
   )
 }

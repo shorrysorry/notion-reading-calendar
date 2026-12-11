@@ -24,18 +24,18 @@
   white-space: nowrap;
 }
 
-.headerControls,
+.headerStart,
 .nav {
   display: flex;
   gap: 4px;
 }
 
-.headerControls {
-  flex-wrap: wrap;
+.headerStart {
+  align-items: center;
+  gap: 8px;
 }
 
-.navButton,
-.themeSelect {
+.navButton {
   min-width: 32px;
   min-height: 32px;
   padding: 0 8px;
@@ -45,10 +45,34 @@
   cursor: pointer;
 }
 
-.themeSelect {
-  font: inherit;
-  color: inherit;
-  background: var(--background);
+.themeToggle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  padding: 0;
+}
+
+.themeToggle svg {
+  display: block;
+}
+
+.themeDark,
+:global(:root[data-theme='dark']) .themeLight {
+  display: none;
+}
+
+:global(:root[data-theme='dark']) .themeDark {
+  display: inline;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .themeLight {
+    display: none;
+  }
+
+  :global(:root:not([data-theme])) .themeDark {
+    display: inline;
+  }
 }
 
 .navButton:disabled {
@@ -56,14 +80,8 @@
   cursor: default;
 }
 
-.status {
-  min-height: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.status p {
-  margin-bottom: 6px;
+.refreshButton {
+  inline-size: 32px;
 }
 
 .weekdays,
@@ -81,8 +99,34 @@
 }
 
 .monthGrid {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-auto-rows: 1fr;
+}
+
+.loadingOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.loadingOverlay:not(:empty) {
+  background: rgb(0 0 0 / 38%);
+}
+
+.loadingOverlay span {
+  margin-inline: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 .week {
@@ -233,6 +277,25 @@
 
 .narrow .header {
   flex-wrap: wrap;
+}
+
+.footer {
+  margin-block-start: 12px;
+  color: var(--muted);
+  text-align: end;
+  font-size: 0.75rem;
+}
+
+.navButton,
+.week,
+.coverText {
+  transition: border-color var(--theme-fade, 0ms);
+}
+
+.weekdays,
+.dayNumber,
+.footer {
+  transition: color var(--theme-fade, 0ms), border-color var(--theme-fade, 0ms);
 }
 
 .screenReaderOnly {

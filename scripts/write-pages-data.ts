@@ -25,6 +25,7 @@ async function writeSnapshot() {
   }
 
   const source = await loadNotionEntries({ token, booksId, readingLogId })
+  const fetchedAt = new Date().toISOString()
   const entries = publicCalendarEntries(source, { key: token, sourceIds: [booksId, readingLogId] })
   const cachedCovers = new Map<string, string | null>()
   await mkdir(output, { recursive: true })
@@ -40,7 +41,7 @@ async function writeSnapshot() {
     entry.coverUrl = cachedCovers.get(entry.bookId) ?? null
   }
 
-  await writeFile(join(output, 'calendar-data.json'), JSON.stringify({ entries }))
+  await writeFile(join(output, 'calendar-data.json'), JSON.stringify({ entries, fetchedAt }))
   console.info(`Published snapshot contains ${entries.length} reading records.`)
 }
 

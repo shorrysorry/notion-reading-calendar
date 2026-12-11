@@ -54,15 +54,16 @@ export async function GET(request: NextRequest) {
     return errorResponse(503, 'SOURCE_UNAVAILABLE', '독서 기록을 불러오지 못했습니다', unavailable?.retryAfter)
   }
 
+  const fetchedAt = new Date().toISOString()
   const { response, stats } = normalizeCalendar(raw, today, month, {
     independentSessions: source.independentSessions,
   })
   if (Object.values(stats).some((n) => n > 0)) console.info('[calendar] 정규화:', JSON.stringify(stats))
 
   if (source.publicScope) {
-    return Response.json(publicCalendarResponse(response, source.publicScope), {
+    return Response.json(publicCalendarResponse({ ...response, fetchedAt }, source.publicScope), {
       headers: { 'Cache-Control': PUBLIC_NOTION_CACHE },
     })
   }
-  return Response.json(response, { headers: { 'Cache-Control': source.mode === 'demo' ? DEMO_CACHE : 'no-store' } })
+  return Response.json({ ...response, fetchedAt }, { headers: { 'Cache-Control': source.mode === 'demo' ? DEMO_CACHE : 'no-store' } })
 }

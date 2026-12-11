@@ -46,9 +46,16 @@
   padding: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --theme-fade: 160ms ease-out;
+  }
+}
+
 body {
   color: var(--foreground);
   background: var(--background);
+  transition: background-color var(--theme-fade, 0ms), color var(--theme-fade, 0ms);
   font-family: var(--font-pretendard), -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
 }

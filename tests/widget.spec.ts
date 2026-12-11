@@ -21,27 +21,43 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(rightmost).toBeLessThanOrEqual(viewport)
 }
 
-test('화면 테마는 시스템 설정을 따르며 선택값을 새로고침 후에도 유지한다', async ({ page }) => {
+test('왼쪽 끝 테마 버튼은 현재 모드를 표시하고 선택값을 유지한다', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await openMonth(page, '2026-09')
-  const theme = page.getByRole('combobox', { name: '화면 테마' })
+  const theme = page.getByRole('button', { name: /화면 테마 전환/ })
   const body = page.locator('body')
-  await expect(theme).toHaveValue('system')
+  await expect(body).toHaveCSS('transition-duration', '0.16s, 0.16s')
+  const headerButtons = page.locator('header').getByRole('button')
+  await expect(headerButtons.first()).toHaveAccessibleName('다크 모드 · 화면 테마 전환')
+  await expect(theme.locator('svg:visible')).toHaveCount(1)
   await expect(body).toHaveCSS('background-color', 'rgb(25, 25, 25)')
 
-  await theme.selectOption('light')
+  await theme.click()
+  await expect(theme).toHaveAccessibleName('라이트 모드 · 화면 테마 전환')
   await expect(body).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await page.reload()
-  await expect(theme).toHaveValue('light')
+  await expect(theme).toHaveAccessibleName('라이트 모드 · 화면 테마 전환')
   await expect(body).toHaveCSS('background-color', 'rgb(255, 255, 255)')
 
-  await page.emulateMedia({ colorScheme: 'light' })
-  await theme.selectOption('dark')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(body).toHaveCSS('transition-duration', '0s, 0s')
+  await theme.click()
+  await expect(theme).toHaveAccessibleName('다크 모드 · 화면 테마 전환')
   await expect(body).toHaveCSS('background-color', 'rgb(25, 25, 25)')
-  await theme.selectOption('system')
-  await expect(body).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await expect(body).toHaveCSS('background-color', 'rgb(25, 25, 25)')
+})
+
+test('데이터를 가져온 시각을 한국 시간으로 표시한다', async ({ page }) => {
+  const fetchedAt = '2026-12-11T16:45:00.000Z'
+  await page.route(isCalendarApi('2026-09'), (route) =>
+    route.fulfill({
+      json: { month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], fetchedAt },
+    }),
+  )
+  await openMonth(page, '2026-09')
+  const footer = page.locator('footer')
+  await expect(footer).toContainText('데이터 갱신')
+  await expect(footer.locator('time')).toHaveAttribute('datetime', fetchedAt)
+  await expect(footer.locator('time')).toHaveText(/2026.*12.*12.*01:45.*한국 시간/)
 })
 
 test.describe('W01 너비별 완독 표지와 기간 막대', () => {
@@ -50,7 +66,7 @@ test.describe('W01 너비별 완독 표지와 기간 막대', () => {
       await page.setViewportSize({ width, height: 900 })
       await openMonth(page, '2026-09')
       await expectNoHorizontalScroll(page)
-      const weekHeights = await page.locator('main time').evaluateAll((days) =>
+      const weekHeights = await page.locator('main time:not(footer time)').evaluateAll((days) =>
         [...new Set(days.map((day) => day.parentElement))].map((week) => week?.getBoundingClientRect().height),
       )
       expect(weekHeights.length).toBeGreaterThan(1)
@@ -69,7 +85,7 @@ test.describe('W01 너비별 완독 표지와 기간 막대', () => {
     const cover = page.getByRole('img', { name: '가을 편지 · 완독', exact: true }).first()
     await cover.click()
     await page.getByText('가을 편지 · 완독 기간', { exact: true }).first().dispatchEvent('click')
-    await expect(page.getByRole('button')).toHaveCount(4)
+    await expect(page.getByRole('navigation', { name: '월 이동' }).getByRole('button')).toHaveCount(4)
     await expect(page.getByRole('heading', { level: 3, name: '가을 편지' })).toHaveCount(0)
   })
 })
@@ -92,11 +108,18 @@ test('W03 다음 달을 빠르게 두 번 누르면 두 번째 월만 반영된�
   })
   await openMonth(page, '2026-09')
   const next = page.getByRole('button', { name: '다음 달' })
+  const firstDay = page.locator('time[datetime="2026-09-01"]')
+  const top = () => firstDay.evaluate((day) => day.getBoundingClientRect().top)
+  const before = await top()
   await next.click()
   await next.click()
 
   // 요청 중에는 기존 월을 유지하고 불러오는 월을 표시한다
-  await expect(page.getByText('2026년 11월 불러오는 중…')).toBeVisible()
+  const overlay = page.getByRole('status')
+  await expect(overlay).toHaveText('2026년 11월 불러오는 중…')
+  await expect(overlay).toHaveCSS('position', 'absolute')
+  await expect(overlay).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.38)')
+  expect(await top()).toBe(before)
   await expect(page.getByRole('heading', { level: 2, name: '2026년 9월' })).toBeVisible()
 
   await expect(page.getByRole('heading', { level: 2, name: '2026년 11월' })).toBeVisible()
@@ -125,7 +148,8 @@ test.describe('W04 잘못된 월, 빈 달, 조회 실패', () => {
 
   test('빈 달과 조회 실패 화면은 다르고, 재시도로 회복한다', async ({ page }) => {
     await openMonth(page, '2026-11')
-    await expect(page.getByText('이번 달에 표시할 독서 기록이 없어요')).toBeVisible()
+    await expect(page.locator('time[datetime="2026-11-01"]')).toBeVisible()
+    await expect(page.getByText('이번 달에 표시할 독서 기록이 없어요')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: '시작일 미기록' })).toBeVisible()
 
     const september = isCalendarApi('2026-09')
@@ -134,7 +158,6 @@ test.describe('W04 잘못된 월, 빈 달, 조회 실패', () => {
     )
     await page.goto('/widget?month=2026-09')
     await expect(page.locator('main').getByRole('alert')).toContainText('독서 기록을 불러오지 못했어요')
-    await expect(page.getByText('이번 달에 표시할 독서 기록이 없어요')).toBeHidden()
 
     await page.unroute(september)
     await page.getByRole('button', { name: '다시 시도' }).click()
@@ -163,6 +186,29 @@ test('월 이동은 ?month=만 바꾸고 다른 파라미터와 해시를 유지
   await page.getByRole('button', { name: '다음 달' }).click()
   await expect(page.getByRole('heading', { level: 2, name: '2026년 10월' })).toBeVisible()
   await expect(page).toHaveURL(/\/widget\?month=2026-10&theme=x#top$/)
+})
+
+test('새로고침 요청이 진행되는 동안 달력 위치가 유지된다', async ({ page }) => {
+  await openMonth(page, '2026-09')
+  const firstDay = page.locator('time[datetime="2026-09-01"]')
+  const top = () => firstDay.evaluate((day) => day.getBoundingClientRect().top)
+  const before = await top()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  await page.route(isCalendarApi('2026-09'), async (route) => {
+    await promise
+    await route.continue()
+  })
+
+  try {
+    await page.getByRole('button', { name: '새로고침' }).click()
+    await expect(page.getByRole('status').getByText('2026년 9월 불러오는 중…')).toBeVisible()
+    expect(await top()).toBe(before)
+  } finally {
+    resolve()
+  }
+
+  await expect(page.getByText('2026년 9월 불러오는 중…')).toHaveCount(0)
+  expect(await top()).toBe(before)
 })
 
 test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page }) => {

@@ -29,6 +29,7 @@ export type Entry = DoneEntry | OngoingEntry
 export type UndatedOngoingEntry = OngoingEntry & { start: null }
 
 export type CalendarResponse = {
+  fetchedAt?: string
   month: Month
   today: LocalDate
   /** 선택 월에 표시할 항목 */
