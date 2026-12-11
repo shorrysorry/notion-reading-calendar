@@ -6,7 +6,7 @@
   container-type: inline-size;
   max-width: 960px;
   margin: 0 auto;
-  padding-block: var(--block-padding);
+  padding-block: calc(2 * var(--block-padding)) var(--block-padding);
   padding-inline: var(--inline-padding);
 }
 
