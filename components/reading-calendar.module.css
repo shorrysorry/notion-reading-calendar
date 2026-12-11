@@ -1,11 +1,13 @@
 .root {
   --cover-width: 66px;
   --bar-row: 17px;
-  --pad: 16px;
+  --inline-padding: 16px;
+  --block-padding: 24px;
   container-type: inline-size;
   max-width: 960px;
   margin: 0 auto;
-  padding: var(--pad);
+  padding-block: var(--block-padding);
+  padding-inline: var(--inline-padding);
 }
 
 .header {
@@ -204,9 +206,10 @@
   margin-bottom: 4px;
 }
 
-/* 좁은 위젯(480px 미만): 외곽 여백 8px, 표지 최대 42px. */
+/* 좁은 위젯(480px 미만): 표지 최대 42px. */
 .narrow {
-  --pad: 8px;
+  --inline-padding: 8px;
+  --block-padding: 16px;
   --cover-width: 42px;
 }
 
