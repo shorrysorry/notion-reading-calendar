@@ -37,6 +37,40 @@ async function fetchCalendar(month: Month | null, signal: AbortSignal): Promise<
   return res.json()
 }
 
+function ThemeSelect() {
+  const selectRef = useRef<HTMLSelectElement>(null)
+
+  useLayoutEffect(() => {
+    if (selectRef.current) selectRef.current.value = document.documentElement.dataset.theme ?? 'system'
+  }, [])
+
+  return (
+    <select
+      ref={selectRef}
+      aria-label="화면 테마"
+      className={styles.themeSelect}
+      defaultValue="system"
+      onChange={({ currentTarget }) => {
+        const theme = currentTarget.value
+        const { dataset } = document.documentElement
+        if (theme === 'system') delete dataset.theme
+        else dataset.theme = theme
+
+        try {
+          if (theme === 'system') localStorage.removeItem('reading-calendar-theme')
+          else localStorage.setItem('reading-calendar-theme', theme)
+        } catch {
+          // 저장소가 차단된 임베드에서도 현재 화면에는 테마를 적용한다.
+        }
+      }}
+    >
+      <option value="system">시스템</option>
+      <option value="light">라이트</option>
+      <option value="dark">다크</option>
+    </select>
+  )
+}
+
 export default function ReadingCalendar() {
   const searchParams = useSearchParams()
   const monthParam = searchParams.get('month')
@@ -165,20 +199,23 @@ export default function ReadingCalendar() {
     <div className={isNarrow ? `${styles.root} ${styles.narrow}` : styles.root} ref={rootRef}>
       <header className={styles.header}>
         <h2 className={styles.title}>{monthLabel(calendar.month)}</h2>
-        <nav className={styles.nav} aria-label="월 이동">
-          <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
-            ‹
-          </button>
-          <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
-            이번 달
-          </button>
-          <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
-            ›
-          </button>
-          <button type="button" className={styles.navButton} aria-label="새로고침" onClick={() => go(calendar.month)}>
-            ↻
-          </button>
-        </nav>
+        <div className={styles.headerControls}>
+          <ThemeSelect />
+          <nav className={styles.nav} aria-label="월 이동">
+            <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
+              ‹
+            </button>
+            <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
+              이번 달
+            </button>
+            <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
+              ›
+            </button>
+            <button type="button" className={styles.navButton} aria-label="새로고침" onClick={() => go(calendar.month)}>
+              ↻
+            </button>
+          </nav>
+        </div>
       </header>
 
       <div className={styles.status} aria-live="polite">
@@ -199,58 +236,60 @@ export default function ReadingCalendar() {
         ))}
       </div>
 
-      {layout.weeks.map((week, weekIndex) => {
-        const laneCount = week.segments.reduce((count, { lane }) => Math.max(count, lane + 1), 0)
-        const rows = laneCount > 0 ? `max-content repeat(${laneCount}, var(--bar-row)) 1fr` : 'max-content 1fr'
-        return (
-          <div key={weekIndex} className={styles.week}>
-            <div className={styles.weekGrid} style={{ gridTemplateRows: rows }}>
-              {week.days.map((date, col) => date && (
-                <time
-                  key={date}
-                  dateTime={date}
-                  className={date === calendar.today ? `${styles.dayNumber} ${styles.today}` : styles.dayNumber}
-                  style={{ gridColumn: col + 1, gridRow: 1 }}
-                >
-                  {Number(date.slice(8))}
-                </time>
-              ))}
-
-              {week.segments.map((segment) => (
-                <div
-                  key={segment.entryId}
-                  className={styles.bar}
-                  style={{ gridColumn: gridColumn(segment), gridRow: segment.lane + 2 }}
-                >
-                  <span className={styles.barBand} style={{ background: PALETTE[segment.colorIndex] }}>
-                    {segment.title}
-                    <span className={styles.screenReaderOnly}>
-                      {segment.status === 'done' ? ' · 완독 기간' : ' · 읽는 중'}
-                    </span>
-                  </span>
-                </div>
-              ))}
-
-              {week.days.map((date, col) => {
-                if (!date) return null
-                const covers = layout.coversByDate.get(date)
-                if (!covers) return null
-                return (
-                  <ul
+      <div className={styles.monthGrid}>
+        {layout.weeks.map((week, weekIndex) => {
+          const laneCount = week.segments.reduce((count, { lane }) => Math.max(count, lane + 1), 0)
+          const rows = laneCount > 0 ? `max-content repeat(${laneCount}, var(--bar-row)) 1fr` : 'max-content 1fr'
+          return (
+            <div key={weekIndex} className={styles.week}>
+              <div className={styles.weekGrid} style={{ gridTemplateRows: rows }}>
+                {week.days.map((date, col) => date && (
+                  <time
                     key={date}
-                    className={styles.coverCell}
-                    role="list"
-                    aria-label={`${date} 완독 도서`}
-                    style={{ gridColumn: col + 1, gridRow: '2 / -1' }}
+                    dateTime={date}
+                    className={date === calendar.today ? `${styles.dayNumber} ${styles.today}` : styles.dayNumber}
+                    style={{ gridColumn: col + 1, gridRow: 1 }}
                   >
-                    {covers.map(renderCover)}
-                  </ul>
-                )
-              })}
+                    {Number(date.slice(8))}
+                  </time>
+                ))}
+
+                {week.segments.map((segment) => (
+                  <div
+                    key={segment.entryId}
+                    className={styles.bar}
+                    style={{ gridColumn: gridColumn(segment), gridRow: segment.lane + 2 }}
+                  >
+                    <span className={styles.barBand} style={{ background: PALETTE[segment.colorIndex] }}>
+                      {segment.title}
+                      <span className={styles.screenReaderOnly}>
+                        {segment.status === 'done' ? ' · 완독 기간' : ' · 읽는 중'}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+
+                {week.days.map((date, col) => {
+                  if (!date) return null
+                  const covers = layout.coversByDate.get(date)
+                  if (!covers) return null
+                  return (
+                    <ul
+                      key={date}
+                      className={styles.coverCell}
+                      role="list"
+                      aria-label={`${date} 완독 도서`}
+                      style={{ gridColumn: col + 1, gridRow: '2 / -1' }}
+                    >
+                      {covers.map(renderCover)}
+                    </ul>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
 
       {empty ? <p className={styles.message}>이번 달에 표시할 독서 기록이 없어요</p> : null}
 

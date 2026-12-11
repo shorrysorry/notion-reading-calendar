@@ -24,12 +24,18 @@
   white-space: nowrap;
 }
 
+.headerControls,
 .nav {
   display: flex;
   gap: 4px;
 }
 
-.navButton {
+.headerControls {
+  flex-wrap: wrap;
+}
+
+.navButton,
+.themeSelect {
   min-width: 32px;
   min-height: 32px;
   padding: 0 8px;
@@ -37,6 +43,12 @@
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
+}
+
+.themeSelect {
+  font: inherit;
+  color: inherit;
+  background: var(--background);
 }
 
 .navButton:disabled {
@@ -68,14 +80,20 @@
   border-bottom: 1px solid var(--line);
 }
 
+.monthGrid {
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+
 .week {
+  display: grid;
   border-bottom: 1px solid var(--line);
   padding-bottom: 4px;
 }
 
 .weekGrid {
   row-gap: 2px;
-  min-height: 72px;
+  min-block-size: calc(var(--cover-width) * 1.5 + 2rem);
   align-items: start;
 }
 
