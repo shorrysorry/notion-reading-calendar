@@ -13,8 +13,14 @@ const LOAD_TIMEOUT_MS = 25_000
 type NotionSettings = {
   token: string
   booksId: string
-  doneId: string
-  ongoingId: string
+} & ({ readingLogId: string } | { doneId: string; ongoingId: string })
+
+type SourceSchema = {
+  id: string
+  required: Record<string, string>
+  relation?: '북 리스트' | '책'
+  optional?: { name: string; type: 'date' | 'number' }
+  status?: 'done' | 'ongoing'
 }
 
 type JsonObject = Record<string, unknown>
@@ -25,7 +31,7 @@ const pendingLoads = new Map<string, Promise<Entry[]>>()
 let nextQueryTime = 0
 
 export function loadNotionEntries(settings: NotionSettings): Promise<Entry[]> {
-  const key = JSON.stringify([settings.token, settings.booksId, settings.doneId, settings.ongoingId])
+  const key = JSON.stringify(settings)
   const pending = pendingLoads.get(key)
   if (pending) return pending
 
@@ -37,27 +43,39 @@ export function loadNotionEntries(settings: NotionSettings): Promise<Entry[]> {
 async function readEntries(settings: NotionSettings): Promise<Entry[]> {
   const signal = AbortSignal.timeout(LOAD_TIMEOUT_MS)
   const read = createReader(settings.token, signal)
-  const sources: Array<{ id: string; required: Record<string, string>; readingList: boolean }> = [
-    { id: settings.booksId, required: { 이름: 'title', 이미지: 'files' }, readingList: false },
-    { id: settings.doneId, required: { '북 리스트': 'relation', 날짜: 'date' }, readingList: true },
-    { id: settings.ongoingId, required: { '북 리스트': 'relation' }, readingList: true },
+  const readingSources: SourceSchema[] = 'readingLogId' in settings ? [
+    {
+      id: settings.readingLogId,
+      required: { 책: 'relation', 상태: 'select', 시작일: 'date', 종료일: 'date' },
+      relation: '책',
+      optional: { name: '회차', type: 'number' },
+    },
+  ] : [
+    { id: settings.doneId, required: { '북 리스트': 'relation', 날짜: 'date' }, relation: '북 리스트',
+      optional: { name: '독서 시작일', type: 'date' }, status: 'done' },
+    { id: settings.ongoingId, required: { '북 리스트': 'relation' }, relation: '북 리스트',
+      optional: { name: '독서 시작일', type: 'date' }, status: 'ongoing' },
   ]
-  const fields = await Promise.all(sources.map(async ({ id, required, readingList }) => {
+  const sources: SourceSchema[] = [
+    { id: settings.booksId, required: { 이름: 'title', 이미지: 'files' } },
+    ...readingSources,
+  ]
+  const fields = await Promise.all(sources.map(async ({ id, required, relation, optional }) => {
     const schema = await read(dataSourceUrl(id))
     const properties = requireObject(schema.properties)
     const selected = Object.keys(required)
     for (const [name, type] of Object.entries(required)) {
       if (asObject(properties[name])?.type !== type) throw new SourceConfigurationError()
     }
-    if (readingList) {
-      const target = asObject(asObject(properties['북 리스트'])?.relation)?.data_source_id
+    if (relation) {
+      const target = asObject(asObject(properties[relation])?.relation)?.data_source_id
       if (typeof target !== 'string' || canonicalId(target) !== canonicalId(settings.booksId)) {
         throw new SourceConfigurationError()
       }
-      if (Object.hasOwn(properties, '독서 시작일')) {
-        if (asObject(properties['독서 시작일'])?.type !== 'date') throw new SourceConfigurationError()
-        selected.push('독서 시작일')
-      }
+    }
+    if (optional && Object.hasOwn(properties, optional.name)) {
+      if (asObject(properties[optional.name])?.type !== optional.type) throw new SourceConfigurationError()
+      selected.push(optional.name)
     }
     return selected
   }))
@@ -66,18 +84,23 @@ async function readEntries(settings: NotionSettings): Promise<Entry[]> {
   for (const [index, source] of sources.entries()) {
     pages.push(await queryPages(read, signal, source.id, fields[index]))
   }
-  const [bookPages, donePages, ongoingPages] = pages
+  const [bookPages, ...readingPages] = pages
   const books = new Map(bookPages.map((book) => [canonicalId(book.id), book]))
   const entries: Entry[] = []
   let missingBooks = 0
 
-  for (const [status, readingPages] of [['done', donePages], ['ongoing', ongoingPages]] as const) {
-    for (const page of readingPages) {
-      const start = readDate(page.properties['독서 시작일'], 'start')
-      const end = status === 'done' ? readDate(page.properties.날짜, 'end') : null
+  for (const [index, source] of readingSources.entries()) {
+    for (const page of readingPages[index]) {
+      const log = source.relation === '책'
+      const status = source.status ?? readLogStatus(page.properties.상태)
+      if (!status) continue
+      const start = readDate(page.properties[log ? '시작일' : '독서 시작일'], 'start')
+      const end = status === 'done' ? readDate(page.properties[log ? '종료일' : '날짜'], 'end') : null
       if (status === 'done' && end === null) continue
 
-      const related = await readRelations(read, page)
+      const related = await readRelations(read, page, log ? '책' : '북 리스트')
+      const value = asObject(page.properties.회차)?.number
+      const round = log && typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
       for (const relatedId of new Set(related.map(canonicalId))) {
         const book = books.get(relatedId)
         if (!book) {
@@ -87,12 +110,13 @@ async function readEntries(settings: NotionSettings): Promise<Entry[]> {
 
         const title = asObject(book.properties.이름)?.title
         const base = {
-          id: `${status}:${page.id}:${book.id}`,
+          id: `${log ? 'reading-log' : status}:${page.id}:${book.id}`,
           bookId: book.id,
           title: readTitle(title),
           coverUrl: readCover(asObject(book.properties.이미지)?.files),
           pageUrl: httpsUrl(book.url),
           start,
+          ...(round === undefined ? {} : { round }),
         }
         if (end === null) entries.push({ ...base, status: 'ongoing', end: null })
         else entries.push({ ...base, status: 'done', end })
@@ -166,8 +190,8 @@ async function queryPages(read: ReadNotion, signal: AbortSignal, id: string, fie
   })
 }
 
-async function readRelations(read: ReadNotion, page: NotionPage): Promise<string[]> {
-  const relation = asObject(page.properties['북 리스트'])
+async function readRelations(read: ReadNotion, page: NotionPage, property: '책' | '북 리스트'): Promise<string[]> {
+  const relation = asObject(page.properties[property])
   if (!relation) return []
   if (relation.has_more !== true) {
     if (!Array.isArray(relation.relation)) return []
@@ -218,6 +242,13 @@ function readDate(property: unknown, boundary: 'start' | 'end') {
   const date = asObject(asObject(property)?.date)
   const value = date?.[boundary] ?? date?.start
   return normalizeNotionDate(typeof value === 'string' ? value : null)
+}
+
+function readLogStatus(property: unknown): Entry['status'] | null {
+  const status = asObject(asObject(property)?.select)?.name
+  if (status === '완독') return 'done'
+  if (status === '독서 중') return 'ongoing'
+  return null
 }
 
 function readTitle(value: unknown): string {

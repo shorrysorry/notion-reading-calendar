@@ -239,4 +239,96 @@ describe('N01 Notion 달력 API', () => {
     expect(demo.headers.get('cache-control')).toBe('public, s-maxage=60, stale-while-revalidate=300')
     expect(calls).toEqual([])
   })
+
+  it('Reading Log v2는 같은 날 시작한 재독을 별도 회차로 표시한다', async () => {
+    const logId = 'reading-log-private-source'
+    vi.stubEnv('NOTION_READING_LOG_DATA_SOURCE_ID', logId)
+    const session = (id: string, status: string, round: number | null, start: string | null, end: string | null) =>
+      page(id, { 책: related(['book-1']), 상태: { select: { name: status } }, 회차: { number: round },
+        시작일: date(start), 종료일: date(end) })
+    const calls = setupNotion(({ url, init }) => {
+      if (!url.pathname.includes(logId)) return
+      if (init.method === 'GET') return Response.json({
+        properties: { 책: relation, 상태: { type: 'select' }, 시작일: { type: 'date' },
+          종료일: { type: 'date' }, 회차: { type: 'number' } },
+      })
+      expect(url.searchParams.getAll('filter_properties')).toEqual(['책', '상태', '시작일', '종료일', '회차'])
+      return Response.json(list([
+        session('first', '완독', 1, '2026-09-01', '2026-09-10'),
+        session('second', '독서 중', 2, '2026-09-10', null),
+        session('older', '완독', null, null, '2026-09-01'),
+        session('undated', '독서 중', null, null, null),
+        session('paused', '보류', 3, '2026-09-05', null),
+        session('stopped', '중단', 4, '2026-09-05', '2026-09-07'),
+      ]))
+    })
+    const response = await calendar()
+    expect(response.status).toBe(200)
+    const { entries, undatedOngoing } = await response.json()
+    expect(entries).toHaveLength(3)
+    expect(entries).toContainEqual(expect.objectContaining({ status: 'done', round: 1, end: '2026-09-10' }))
+    expect(entries).toContainEqual(expect.objectContaining({ status: 'ongoing', round: 2, start: '2026-09-10' }))
+    expect(entries).toContainEqual(expect.objectContaining({ id: 'reading-log:older:book-1', start: null }))
+    expect(undatedOngoing).toEqual([expect.objectContaining({ id: 'reading-log:undated:book-1', start: null })])
+    expect(calls.some((call) => call.source === 'done' || call.source === 'ongoing')).toBe(false)
+  })
+
+  it('공개 모드에서 허용된 필드와 불투명 식별자만 반환한다', async () => {
+    const logId = 'reading-log-private-source'
+    vi.stubEnv('NOTION_READING_LOG_DATA_SOURCE_ID', logId)
+    vi.stubEnv('CALENDAR_PUBLIC', '1')
+    vi.stubEnv('VERCEL_ENV', 'production')
+    const row = (id: string, book: string, status: string, round: number) => page(id, {
+      책: related([book]), 상태: { select: { name: status } }, 회차: { number: round },
+      시작일: date(null), 종료일: date('2026-09-11'),
+    })
+    setupNotion(({ url, source, init }) => {
+      if (source === 'books' && init.method === 'POST') return Response.json(list([
+        books[0],
+        page('book-2', { 이름: title('비공개 ID가 포함된 표지'), 이미지: { files: [
+          { type: 'external', external: { url: `https://example.com/${sourceIds.books}/cover.png` } },
+        ] } }),
+      ]))
+      if (!url.pathname.includes(logId)) return
+      if (init.method === 'GET') return Response.json({
+        properties: { 책: relation, 상태: { type: 'select' }, 시작일: { type: 'date' },
+          종료일: { type: 'date' }, 회차: { type: 'number' } },
+      })
+      return Response.json(list([
+        row('first-private-row', 'book-1', '완독', 1),
+        row('second-private-row', 'book-1', '독서 중', 2),
+        row('third-private-row', 'book-2', '완독', 1),
+      ]))
+    })
+    const response = await calendar()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=60')
+    const body = await response.text()
+    for (const secret of [token, sourceIds.books, logId, 'first-private-row', 'second-private-row', 'book-1', 'https://notion.so/book']) {
+      expect(body).not.toContain(secret)
+    }
+    const { entries, undatedOngoing } = JSON.parse(body)
+    const first = entries.find((entry: { title: string }) => entry.title === '책 1')
+    expect(first).toMatchObject({ coverUrl: 'https://images.example.com/cover', round: 1, pageUrl: null })
+    expect(undatedOngoing).toMatchObject([{ bookId: first.bookId, round: 2, pageUrl: null }])
+    expect(undatedOngoing[0].id).not.toBe(first.id)
+    expect(entries).toContainEqual(expect.objectContaining({ title: '비공개 ID가 포함된 표지', coverUrl: null }))
+  })
+
+  it('Preview는 데모를 사용하고, 명시적으로 공개하지 않은 Production은 Notion을 호출하지 않는다', async () => {
+    const calls = setupNotion()
+    vi.stubEnv('CALENDAR_PUBLIC', undefined)
+    vi.stubEnv('VERCEL_ENV', 'production')
+    expect((await calendar()).status).toBe(500)
+    vi.stubEnv('CALENDAR_PUBLIC', '1')
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_ENV', undefined)
+    vi.stubEnv('NOTION_READING_LOG_DATA_SOURCE_ID', 'reading-log-private-source')
+    expect((await calendar()).status).toBe(500)
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    const preview = await calendar()
+    expect(preview.status).toBe(200)
+    expect((await preview.json()).today).toBe('2026-09-18')
+    expect(calls).toEqual([])
+  })
 })

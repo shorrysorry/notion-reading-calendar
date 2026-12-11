@@ -10,6 +10,7 @@ type EntryBase = {
   id: string
   bookId: string
   title: string
+  round?: number
   coverUrl: string | null
   /** 도서 원본의 HTTPS 주소, 샘플에서는 null */
   pageUrl: string | null

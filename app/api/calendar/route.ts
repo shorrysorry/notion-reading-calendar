@@ -2,6 +2,7 @@
 import type { NextRequest } from 'next/server'
 import { monthOf, parseMonth } from '@/lib/calendar/date'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
+import { publicCalendarResponse } from '@/lib/calendar/public-response'
 import {
   resolveSource,
   SourceConfigurationError,
@@ -11,6 +12,7 @@ import {
 import type { ErrorResponse } from '@/lib/calendar/types'
 
 const DEMO_CACHE = 'public, s-maxage=60, stale-while-revalidate=300'
+const PUBLIC_NOTION_CACHE = 'public, max-age=0, s-maxage=60'
 
 function errorResponse(status: number, code: ErrorResponse['error']['code'], message: string, retryAfter?: string) {
   const body: ErrorResponse = { error: { code, message } }
@@ -52,8 +54,15 @@ export async function GET(request: NextRequest) {
     return errorResponse(503, 'SOURCE_UNAVAILABLE', '독서 기록을 불러오지 못했습니다', unavailable?.retryAfter)
   }
 
-  const { response, stats } = normalizeCalendar(raw, today, month)
+  const { response, stats } = normalizeCalendar(raw, today, month, {
+    independentSessions: source.independentSessions,
+  })
   if (Object.values(stats).some((n) => n > 0)) console.info('[calendar] 정규화:', JSON.stringify(stats))
 
+  if (source.publicScope) {
+    return Response.json(publicCalendarResponse(response, source.publicScope), {
+      headers: { 'Cache-Control': PUBLIC_NOTION_CACHE },
+    })
+  }
   return Response.json(response, { headers: { 'Cache-Control': source.mode === 'demo' ? DEMO_CACHE : 'no-store' } })
 }

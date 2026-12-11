@@ -29,7 +29,12 @@ export function barRange(entry: Entry, today: LocalDate): { start: LocalDate; en
   return { start: entry.start, end: entry.status === 'done' ? entry.end : today }
 }
 
-export function normalizeCalendar(raw: Entry[], today: LocalDate, month: Month): NormalizeResult {
+export function normalizeCalendar(
+  raw: Entry[],
+  today: LocalDate,
+  month: Month,
+  { independentSessions = false }: { independentSessions?: boolean } = {},
+): NormalizeResult {
   const stats: NormalizeStats = {
     droppedInvalidDone: 0,
     droppedLateStart: 0,
@@ -68,7 +73,7 @@ export function normalizeCalendar(raw: Entry[], today: LocalDate, month: Month):
   const undatedOngoing: UndatedOngoingEntry[] = []
   const datedOngoing: OngoingEntry[] = []
   for (const entry of ongoing) {
-    const latestDone = latestDoneByBook.get(entry.bookId)
+    const latestDone = independentSessions ? undefined : latestDoneByBook.get(entry.bookId)
     if (entry.start === null) {
       if (latestDone !== undefined) {
         stats.hiddenDuplicateOngoing++

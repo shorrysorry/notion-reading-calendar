@@ -3,7 +3,7 @@
 // 월간 독서 달력 (docs/plan.md §7, §8)
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth } from '@/lib/calendar/date'
+import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
 import {
   buildMonthLayout,
   gridColumn,
@@ -13,6 +13,7 @@ import {
   splitSegments,
   type LayoutLimits,
 } from '@/lib/calendar/layout'
+import { normalizeCalendar } from '@/lib/calendar/normalize'
 import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
@@ -52,7 +53,16 @@ function periodLabel(entry: Entry, today: LocalDate): string {
   return entry.start ? `${dayLabel(entry.start)} ~ ${dayLabel(entry.end)}` : `${dayLabel(entry.end)} 완독`
 }
 
+const pagesBasePath = process.env.NEXT_PUBLIC_CALENDAR_BASE_PATH || ''
+
 async function fetchCalendar(month: Month | null, signal: AbortSignal): Promise<CalendarResponse> {
+  if (process.env.NEXT_PUBLIC_CALENDAR_PAGES === '1') {
+    const response = await fetch(`${pagesBasePath}/calendar-data.json`, { signal, cache: 'no-cache' })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const snapshot: { entries: Entry[] } = await response.json()
+    const today = todayInSeoul()
+    return normalizeCalendar(snapshot.entries, today, month ?? monthOf(today), { independentSessions: true }).response
+  }
   const res = await fetch(month ? `/api/calendar?month=${month}` : '/api/calendar', { signal })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
@@ -162,7 +172,7 @@ export default function ReadingCalendar() {
       <div className={styles.root} ref={rootRef}>
         <div className={styles.message} role="alert">
           <p>월 선택이 올바르지 않아요. YYYY-MM 형식(1900-01~2099-12)이어야 해요.</p>
-          <a href="/widget">이번 달 보기</a>
+          <a href={process.env.NEXT_PUBLIC_CALENDAR_PAGES === '1' ? `${pagesBasePath}/widget/` : '/widget'}>이번 달 보기</a>
         </div>
       </div>
     )
@@ -220,6 +230,12 @@ export default function ReadingCalendar() {
             <dd>{statusLabel(entry)}</dd>
             <dt>기간</dt>
             <dd>{periodLabel(entry, calendar.today)}</dd>
+            {entry.round !== undefined && (
+              <>
+                <dt>회차</dt>
+                <dd>{entry.round}회차</dd>
+              </>
+            )}
           </dl>
           {entry.pageUrl ? (
             <a href={entry.pageUrl} target="_blank" rel="noreferrer">

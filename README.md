@@ -1,21 +1,20 @@
 # 노션 독서 캘린더
 
-노션 Book 페이지에 임베드하는 월간 독서 달력 위젯입니다. 완독한 날에는 책 표지를, 읽은 기간에는 색 막대를 보여 줍니다. 표지나 막대를 누르면 상세 정보와 노션 원본 링크가 열립니다.
+노션 Book 페이지에 임베드하는 월간 독서 달력 위젯입니다. 완독한 날에는 책 표지를, 읽은 기간에는 색 막대를 보여 줍니다. 표지나 막대를 누르면 독서 날짜와 회차를 확인할 수 있습니다.
 
 - 읽기 전용입니다. 책 추가와 수정은 기존 노션 흐름에서 합니다.
 - 공개 주소로 배포해 노션 웹, 데스크톱 앱, 모바일 앱에서 같은 주소를 임베드합니다.
-- 노션 토큰과 데이터 소스 ID는 서버 환경 변수에만 둡니다. 브라우저 번들, URL, API 응답, 로그 어디에도 넣지 않습니다.
+- 노션 토큰과 데이터 소스 ID는 로컬 환경 변수와 GitHub Actions 비밀값으로 관리합니다. 브라우저 번들, URL, API 응답, 로그 어디에도 넣지 않습니다.
 
 ## 진행 현황
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | A. 로컬 데모 | 샘플 데이터로 동작하는 월간 달력 | ✅ 완료 |
-| — | 데모 배포와 노션 임베드 시험 | ⏳ 배포 방식 결정 전 |
-| B. 로컬 실데이터 | 노션 어댑터 연결 (작업 3·4) | ⏳ N01·N02 통과, N04 대기 |
-| C. 배포·임베드 | 실데이터를 배포하고 Book 페이지에 임베드 (작업 5) | ⬜ 시작 전 |
+| B. 로컬 실데이터 | 노션 어댑터 연결 (작업 3·4) | ✅ N01·N02·N04 통과 |
+| C. 배포·임베드 | 실데이터를 배포하고 Book 페이지에 임베드 (작업 5) | GitHub Pages 설정 · Book 페이지 임베드 검수 예정 |
 
-다시 시작하는 순서와 상세 현황은 [`docs/plan.md` §0](docs/plan.md#0-진행-현황-2026-12-09-기준)에 있습니다.
+다시 시작하는 순서와 상세 현황은 [`docs/plan.md` §0](docs/plan.md#0-진행-현황-2026-12-11-기준)에 있습니다.
 각 단계의 필수 결정과 기록 위치는 [`docs/plan.md` §11](docs/plan.md#11-단계별-필수-결정)에 있습니다.
 
 ## 실행
@@ -46,7 +45,15 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 
 노션 어댑터는 모의 API와 Notion 테스트 복제본에서 검증했습니다. 로컬 실데이터 모드는 읽기 권한이 있는 연결을 사용합니다.
 
-## API
+## GitHub Pages
+
+[공개 위젯](https://shorrysorry.github.io/notion-reading-calendar/widget/)을 Book 페이지에 임베드할 수 있습니다.
+
+GitHub Actions가 매시 13분과 43분에 Notion의 도서 목록과 `Reading Log v2`를 읽습니다. 공개용 JSON에 제목, 표지, 독서 날짜, 회차를 담아 정적 사이트와 함께 배포합니다. 변경 사항은 다음 배포가 끝나면 표시됩니다. `main`에 푸시하거나 Actions에서 `Publish reading calendar`를 수동으로 실행해도 갱신됩니다. 조회에 실패하면 마지막으로 배포한 사이트가 계속 제공됩니다.
+
+초기 설정은 GitHub의 Settings → Pages → Source에서 GitHub Actions를 선택하고, Actions secrets에 `NOTION_TOKEN`, `NOTION_BOOKS_DATA_SOURCE_ID`, `NOTION_READING_LOG_DATA_SOURCE_ID`를 추가합니다. Notion 읽기 연결에는 운영 도서 목록과 `Reading Log v2`만 연결합니다.
+
+## 로컬 API
 
 `GET /api/calendar?month=YYYY-MM`
 
@@ -60,7 +67,7 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 
 `month`를 생략하면 이번 달을 돌려줍니다.
 
-실데이터 배포의 캐시 정책과 Notion 연동 검수 기준은 [구현 명세](docs/plan.md)에 있습니다.
+GitHub Pages 갱신 방식과 Notion 연동 검수 기준은 [구현 명세](docs/plan.md)에 있습니다.
 
 ## 검사
 
@@ -94,4 +101,4 @@ npm run build
 
 ## 기술 스택
 
-Next.js 16 (App Router), React 19, TypeScript, CSS Modules, Vitest, Playwright, Vercel
+Next.js 16 (App Router), React 19, TypeScript, CSS Modules, Vitest, Playwright, GitHub Actions, GitHub Pages
