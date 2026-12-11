@@ -1,6 +1,6 @@
 # 노션 독서 캘린더
 
-노션 Book 페이지에 임베드하는 월간 독서 달력 위젯입니다. 완독한 날에는 책 표지를, 읽은 기간에는 색 막대를 보여 줍니다. 표지나 막대를 누르면 독서 날짜와 회차를 확인할 수 있습니다.
+노션 Book 페이지에 임베드하는 월간 독서 달력 위젯입니다. 완독한 날에는 책 표지를, 읽은 기간에는 색 막대를 보여 줍니다.
 
 - 읽기 전용입니다. 책 추가와 수정은 기존 노션 흐름에서 합니다.
 - 공개 주소로 배포해 노션 웹, 데스크톱 앱, 모바일 앱에서 같은 주소를 임베드합니다.
@@ -49,7 +49,7 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 
 [공개 위젯](https://shorrysorry.github.io/notion-reading-calendar/widget/)을 Book 페이지에 임베드할 수 있습니다.
 
-GitHub Actions가 매시 13분과 43분에 Notion의 도서 목록과 `Reading Log v2`를 읽습니다. 공개용 JSON에 제목, 표지, 독서 날짜, 회차를 담아 정적 사이트와 함께 배포합니다. 변경 사항은 다음 배포가 끝나면 표시됩니다. `main`에 푸시하거나 Actions에서 `Publish reading calendar`를 수동으로 실행해도 갱신됩니다. 조회에 실패하면 마지막으로 배포한 사이트가 계속 제공됩니다.
+GitHub Actions가 매시 00분·15분·30분·45분에 Notion의 도서 목록과 `Reading Log v2`를 읽습니다. 공개용 JSON에 제목, 표지, 독서 날짜, 회차를 담아 정적 사이트와 함께 배포합니다. 변경 사항은 다음 배포가 끝나면 표시됩니다. `main`에 푸시하거나 Actions에서 `Publish reading calendar`를 수동으로 실행해도 갱신됩니다. 조회에 실패하면 마지막으로 배포한 사이트가 계속 제공됩니다.
 
 초기 설정은 GitHub의 Settings → Pages → Source에서 GitHub Actions를 선택하고, Actions secrets에 `NOTION_TOKEN`, `NOTION_BOOKS_DATA_SOURCE_ID`, `NOTION_READING_LOG_DATA_SOURCE_ID`를 추가합니다. Notion 읽기 연결에는 운영 도서 목록과 `Reading Log v2`만 연결합니다.
 
@@ -86,7 +86,7 @@ npm run build
 |---|---|
 | `app/widget/page.tsx` | 위젯 페이지 |
 | `app/api/calendar/route.ts` | 월 파라미터 검증, 달력 데이터, 캐시 헤더 |
-| `components/reading-calendar.tsx` | 월 이동, 상세, 더보기, 불러오기와 오류 상태 |
+| `components/reading-calendar.tsx` | 월 이동, 독서 기간과 완독 표지, 불러오기와 오류 상태 |
 | `lib/calendar/date.ts` | 날짜 계산과 노션 날짜 정규화 |
 | `lib/calendar/normalize.ts` | 진행 중과 완독 기록의 중복 정리, 월 필터 |
 | `lib/calendar/layout.ts` | 주 단위 배치, 막대 자리 배정, 너비별 표시 한도 |

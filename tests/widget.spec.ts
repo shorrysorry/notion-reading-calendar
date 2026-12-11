@@ -21,59 +21,36 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(rightmost).toBeLessThanOrEqual(viewport)
 }
 
-test.describe('W01 너비별 표시와 더보기', () => {
-  for (const [width, hidden] of [
-    [320, 2],
-    [768, 1],
-  ] as const) {
-    test(`${width}px: 가로 스크롤 없음, 9/10은 +${hidden}권`, async ({ page }) => {
+test.describe('W01 너비별 완독 표지와 기간 막대', () => {
+  for (const width of [320, 500, 768]) {
+    test(`${width}px에서 완독 표지가 최대 두 권 보이고 가로 스크롤이 없다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await openMonth(page, '2026-09')
       await expectNoHorizontalScroll(page)
-      await expect(page.getByRole('button', { name: `9월 10일 완독 ${hidden}권 더보기` })).toHaveText(`+${hidden}권`)
+      const covers = page.getByRole('list', { name: '2026-09-10 완독 도서' })
+      const items = covers.getByRole('listitem')
+      await expect(items).toHaveCount(2)
+      const first = await items.nth(0).boundingBox()
+      const second = await items.nth(1).boundingBox()
+      expect(first!.x).toBeGreaterThanOrEqual(second!.x + second!.width + 3)
     })
   }
 
-  test('숨긴 책 상세로 갔다 닫으면 더보기로 돌아온다', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 900 })
+  test('표지와 막대는 눌러도 상세를 열지 않는다', async ({ page }) => {
     await openMonth(page, '2026-09')
-    await page.getByRole('button', { name: '9월 10일 완독 2권 더보기' }).click()
-    await expect(page.getByRole('heading', { name: '9월 10일 완독 더보기' })).toBeFocused()
-
-    const item = page.getByRole('button', { name: '오래된 지도 · 완독', exact: true })
-    await item.click()
-    await expect(page.getByRole('heading', { level: 3, name: '오래된 지도' })).toBeFocused()
-
-    await page.getByRole('button', { name: '닫기' }).click()
-    await expect(page.getByRole('heading', { name: '9월 10일 완독 더보기' })).toBeVisible()
-    await expect(item).toBeFocused()
+    const cover = page.getByRole('img', { name: '가을 편지 · 완독', exact: true }).first()
+    await cover.click()
+    await page.getByText('가을 편지 · 완독 기간', { exact: true }).first().dispatchEvent('click')
+    await expect(page.getByRole('button')).toHaveCount(4)
+    await expect(page.getByRole('heading', { level: 3, name: '가을 편지' })).toHaveCount(0)
   })
 })
 
-test.describe('W02 키보드와 깨진 표지', () => {
-  test('키보드로 표지를 열고 Escape로 닫으면 포커스가 돌아온다', async ({ page }) => {
-    await page.setViewportSize({ width: 768, height: 900 })
-    await openMonth(page, '2026-09')
-    const cover = page.getByRole('button', { name: '바다의 기록 · 완독', exact: true })
-    await cover.focus()
-    await page.keyboard.press('Enter')
-    const heading = page.getByRole('heading', { level: 3, name: '바다의 기록' })
-    await expect(heading).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(heading).toBeHidden()
-    await expect(cover).toBeFocused()
-  })
-
-  test('a 이미지가 실패하면 제목 버튼으로 바뀌고 같은 상세가 열린다', async ({ page }) => {
-    await page.route('**/fixtures/cover-a.webp', (route) => route.abort())
-    await page.setViewportSize({ width: 768, height: 900 })
-    await openMonth(page, '2026-09')
-    const fallback = page.getByRole('button', { name: '가을 편지 · 완독', exact: true }).first()
-    await expect(fallback).toHaveText('가을 편지')
-    await fallback.click()
-    await expect(page.getByRole('heading', { level: 3, name: '가을 편지' })).toBeVisible()
-    await expect(page.getByText('9월 3일 ~ 9월 10일')).toBeVisible()
-  })
+test('W02 표지 이미지 로드에 실패하면 책 제목이 표시된다', async ({ page }) => {
+  await page.route('**/fixtures/cover-a.webp', (route) => route.abort())
+  await openMonth(page, '2026-09')
+  const cover = page.getByRole('list', { name: '2026-09-10 완독 도서' }).getByRole('listitem').first()
+  await expect(cover).toHaveText('가을 편지 · 완독')
 })
 
 test('W03 다음 달을 빠르게 두 번 누르면 두 번째 월만 반영된다', async ({ page }) => {
@@ -164,16 +141,10 @@ test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page
   const coverA = '**/fixtures/cover-a.webp'
   await page.route(coverA, (route) => route.abort())
   await openMonth(page, '2026-09')
-  const fallback = page.getByRole('button', { name: '가을 편지 · 완독', exact: true }).first()
-  await expect(fallback).toHaveText('가을 편지')
+  const cover = page.getByRole('list', { name: '2026-09-10 완독 도서' }).getByRole('listitem').first()
+  await expect(cover).toHaveText('가을 편지 · 완독')
 
   await page.unroute(coverA)
   await page.getByRole('button', { name: '새로고침' }).click()
-  await expect(fallback.locator('img')).toBeVisible()
-})
-
-test('480px 이상 위젯은 날짜당 표지 2권을 보여 준다', async ({ page }) => {
-  await page.setViewportSize({ width: 500, height: 900 })
-  await openMonth(page, '2026-09')
-  await expect(page.getByRole('button', { name: '9월 10일 완독 1권 더보기' })).toHaveText('+1권')
+  await expect(cover.getByRole('img', { name: '가을 편지 · 완독' })).toBeVisible()
 })

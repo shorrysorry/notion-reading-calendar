@@ -3,54 +3,23 @@
 // 월간 독서 달력 (docs/plan.md §7, §8)
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
 import {
   buildMonthLayout,
   gridColumn,
-  layoutLimits,
-  PALETTE,
-  splitCovers,
-  splitSegments,
-  type LayoutLimits,
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
-import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from '@/lib/calendar/types'
+import type { CalendarResponse, DoneEntry, Entry, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
-
-type Panel =
-  | { kind: 'moreBars'; weekIndex: number; returnKey: string }
-  | { kind: 'moreCovers'; weekIndex: number; date: LocalDate; returnKey: string }
-  | {
-      kind: 'detail'
-      entryId: string
-      /** 주 아래 또는 시작일 미기록 목록 아래 */
-      anchor: number | 'undated'
-      returnKey: string
-      /** 더보기에서 열었으면 닫을 때 그 더보기로 돌아간다 */
-      parent: Extract<Panel, { kind: 'moreBars' | 'moreCovers' }> | null
-    }
 
 type LoadError = { month: Month | null }
 
 function monthLabel(month: Month): string {
   const [y, m] = month.split('-').map(Number)
   return `${y}년 ${m}월`
-}
-
-function dayLabel(date: LocalDate): string {
-  const [, m, d] = date.split('-').map(Number)
-  return `${m}월 ${d}일`
-}
-
-function statusLabel(entry: Entry): string {
-  return entry.status === 'done' ? '완독' : '읽는 중'
-}
-
-function periodLabel(entry: Entry, today: LocalDate): string {
-  if (entry.status === 'ongoing') return entry.start ? `${dayLabel(entry.start)} ~ 읽는 중 (${dayLabel(today)} 기준)` : '시작일 미기록'
-  return entry.start ? `${dayLabel(entry.start)} ~ ${dayLabel(entry.end)}` : `${dayLabel(entry.end)} 완독`
 }
 
 const pagesBasePath = process.env.NEXT_PUBLIC_CALENDAR_BASE_PATH || ''
@@ -77,14 +46,11 @@ export default function ReadingCalendar() {
   const [calendar, setCalendar] = useState<CalendarResponse | null>(null)
   const [pendingMonth, setPendingMonth] = useState<Month | 'initial' | null>(invalidParam ? null : 'initial')
   const [loadError, setLoadError] = useState<LoadError | null>(null)
-  const [panel, setPanel] = useState<Panel | null>(null)
   const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set())
-  const [limits, setLimits] = useState<LayoutLimits>(layoutLimits(768))
+  const [isNarrow, setIsNarrow] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
-  const headingRef = useRef<HTMLHeadingElement>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const pendingFocus = useRef<string | null>(null)
 
   // 요청은 항상 마지막 것만 반영한다. 상태 변경은 응답 콜백에서만 한다.
   const request = useCallback((month: Month | null, updateUrl: boolean) => {
@@ -97,7 +63,6 @@ export default function ReadingCalendar() {
         setCalendar(data)
         // 노션 파일 URL은 1시간 뒤 만료된다. 새로 받은 URL로 표지를 다시 시도한다.
         setBrokenCovers(new Set())
-        setPanel(null)
         setPendingMonth(null)
         setLoadError(null)
         if (updateUrl) {
@@ -137,36 +102,12 @@ export default function ReadingCalendar() {
     const root = rootRef.current
     if (!root) return
     // 여백을 포함한 너비로 잰다. 좁은 화면에서 여백이 줄어도 기준이 흔들리지 않는다.
-    const observer = new ResizeObserver(([entry]) => setLimits(layoutLimits(entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width)))
+    const observer = new ResizeObserver(([entry]) => setIsNarrow((entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width) < 480))
     observer.observe(root)
     return () => observer.disconnect()
   }, [])
 
-  // 패널을 열면 제목에, 닫으면 호출한 버튼에 포커스
-  useEffect(() => {
-    const key = pendingFocus.current
-    pendingFocus.current = null
-    if (key !== null) {
-      rootRef.current?.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus()
-      return
-    }
-    if (panel) headingRef.current?.focus()
-  }, [panel])
-
-  const closePanel = useCallback(() => {
-    if (!panel) return
-    pendingFocus.current = panel.returnKey
-    setPanel(panel.kind === 'detail' ? panel.parent : null)
-  }, [panel])
-
   const layout = useMemo(() => (calendar ? buildMonthLayout(calendar) : null), [calendar])
-  const entryById = useMemo(() => {
-    const map = new Map<string, Entry>()
-    for (const e of calendar?.entries ?? []) map.set(e.id, e)
-    for (const e of calendar?.undatedOngoing ?? []) map.set(e.id, e)
-    return map
-  }, [calendar])
-
   if (invalidParam) {
     return (
       <div className={styles.root} ref={rootRef}>
@@ -201,127 +142,27 @@ export default function ReadingCalendar() {
   const thisMonth = monthOf(calendar.today)
   const empty = calendar.entries.length === 0
 
-  const openDetail = (entryId: string, anchor: number | 'undated', returnKey: string, parent: Extract<Panel, { kind: 'detail' }>['parent'] = null) =>
-    setPanel({ kind: 'detail', entryId, anchor, returnKey, parent })
-
-  const onPanelKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation()
-      closePanel()
-    }
-  }
-
-  const renderPanel = () => {
-    if (!panel) return null
-    let title: string
-    let body: React.ReactNode
-    if (panel.kind === 'detail') {
-      const entry = entryById.get(panel.entryId)
-      if (!entry) return null
-      title = entry.title
-      body = (
-        <>
-          {entry.coverUrl && !brokenCovers.has(entry.id) ? (
-            // eslint-disable-next-line @next/next/no-img-element -- 노션 파일 URL은 1시간 뒤 만료되어 최적화 프록시를 거치지 않는다
-            <img className={styles.detailCover} src={entry.coverUrl} alt="" referrerPolicy="no-referrer" />
-          ) : null}
-          <dl className={styles.detailList}>
-            <dt>상태</dt>
-            <dd>{statusLabel(entry)}</dd>
-            <dt>기간</dt>
-            <dd>{periodLabel(entry, calendar.today)}</dd>
-            {entry.round !== undefined && (
-              <>
-                <dt>회차</dt>
-                <dd>{entry.round}회차</dd>
-              </>
-            )}
-          </dl>
-          {entry.pageUrl ? (
-            <a href={entry.pageUrl} target="_blank" rel="noreferrer">
-              노션에서 원본 열기
-            </a>
-          ) : null}
-        </>
-      )
-    } else {
-      const week = layout.weeks[panel.weekIndex]
-      const parent = panel
-      let hidden: Entry[]
-      if (panel.kind === 'moreBars') {
-        title = '기간 더보기'
-        const ids = [...new Set(splitSegments(week, limits).hidden.map((s) => s.entryId))]
-        hidden = ids.flatMap((id) => entryById.get(id) ?? [])
-      } else {
-        title = `${dayLabel(panel.date)} 완독 더보기`
-        hidden = splitCovers(layout.coversByDate.get(panel.date) ?? [], limits).hidden
-      }
-      body = (
-        <ul className={styles.moreList}>
-          {hidden.map((entry) => {
-            const key = `more-item:${entry.id}`
-            return (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  className={styles.textButton}
-                  data-focus-key={key}
-                  onClick={() => openDetail(entry.id, panel.weekIndex, key, parent)}
-                >
-                  {entry.title} · {statusLabel(entry)}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )
-    }
-    return (
-      <section className={styles.panel} aria-label={title} onKeyDown={onPanelKeyDown}>
-        <div className={styles.panelHeader}>
-          <h3 ref={headingRef} tabIndex={-1} className={styles.panelTitle}>
-            {title}
-          </h3>
-          <button type="button" className={styles.textButton} onClick={closePanel}>
-            닫기
-          </button>
-        </div>
-        {body}
-      </section>
-    )
-  }
-
-  const panelAnchor = panel ? (panel.kind === 'detail' ? panel.anchor : panel.weekIndex) : null
-
-  const renderCover = (entry: DoneEntry, weekIndex: number) => {
-    const key = `cover:${entry.id}`
+  const renderCover = (entry: DoneEntry) => {
     const broken = !entry.coverUrl || brokenCovers.has(entry.id)
     return (
-      <button
-        key={entry.id}
-        type="button"
-        className={broken ? `${styles.cover} ${styles.coverText}` : styles.cover}
-        aria-label={`${entry.title} · 완독`}
-        data-focus-key={key}
-        onClick={() => openDetail(entry.id, weekIndex, key)}
-      >
+      <li key={entry.id} className={broken ? `${styles.cover} ${styles.coverText}` : styles.cover}>
         {broken ? (
-          <span>{entry.title}</span>
+          <span>{entry.title}<span className={styles.screenReaderOnly}> · 완독</span></span>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element -- 노션 파일 URL은 1시간 뒤 만료되어 최적화 프록시를 거치지 않는다
           <img
             src={entry.coverUrl ?? undefined}
-            alt=""
+            alt={`${entry.title} · 완독`}
             referrerPolicy="no-referrer"
             onError={() => setBrokenCovers((prev) => new Set(prev).add(entry.id))}
           />
         )}
-      </button>
+      </li>
     )
   }
 
   return (
-    <div className={limits.maxCovers === 1 ? `${styles.root} ${styles.narrow}` : styles.root} ref={rootRef}>
+    <div className={isNarrow ? `${styles.root} ${styles.narrow}` : styles.root} ref={rootRef}>
       <header className={styles.header}>
         <h2 className={styles.title}>{monthLabel(calendar.month)}</h2>
         <nav className={styles.nav} aria-label="월 이동">
@@ -359,80 +200,54 @@ export default function ReadingCalendar() {
       </div>
 
       {layout.weeks.map((week, weekIndex) => {
-        const bars = splitSegments(week, limits)
-        const laneCount = Math.min(limits.maxLanes, Math.max(0, ...week.segments.map((s) => s.lane + 1)))
-        const moreKey = `more-bars:${weekIndex}`
+        const laneCount = week.segments.reduce((count, { lane }) => Math.max(count, lane + 1), 0)
+        const rows = laneCount > 0 ? `max-content repeat(${laneCount}, var(--bar-row)) 1fr` : 'max-content 1fr'
         return (
           <div key={weekIndex} className={styles.week}>
-            <div className={styles.weekGrid} style={{ gridTemplateRows: `auto repeat(${laneCount}, var(--bar-row)) auto` }}>
-              {week.days.map((date, col) => (
-                <span
-                  key={`d${col}`}
+            <div className={styles.weekGrid} style={{ gridTemplateRows: rows }}>
+              {week.days.map((date, col) => date && (
+                <time
+                  key={date}
+                  dateTime={date}
                   className={date === calendar.today ? `${styles.dayNumber} ${styles.today}` : styles.dayNumber}
                   style={{ gridColumn: col + 1, gridRow: 1 }}
                 >
-                  {date ? Number(date.slice(8)) : ''}
-                </span>
+                  {Number(date.slice(8))}
+                </time>
               ))}
 
-              {bars.visible.map((segment) => {
-                const entry = entryById.get(segment.entryId)
-                if (!entry) return null
-                const key = `bar:${segment.entryId}:${weekIndex}`
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={styles.bar}
-                    style={{ gridColumn: gridColumn(segment), gridRow: segment.lane + 2 }}
-                    aria-label={`${segment.title} · ${segment.status === 'done' ? '완독 기간' : '읽는 중'}`}
-                    data-focus-key={key}
-                    onClick={() => openDetail(segment.entryId, weekIndex, key)}
-                  >
-                    <span className={styles.barBand} style={{ background: PALETTE[segment.colorIndex] }}>
-                      {segment.title}
+              {week.segments.map((segment) => (
+                <div
+                  key={segment.entryId}
+                  className={styles.bar}
+                  style={{ gridColumn: gridColumn(segment), gridRow: segment.lane + 2 }}
+                >
+                  <span className={styles.barBand} style={{ background: PALETTE[segment.colorIndex] }}>
+                    {segment.title}
+                    <span className={styles.screenReaderOnly}>
+                      {segment.status === 'done' ? ' · 완독 기간' : ' · 읽는 중'}
                     </span>
-                  </button>
-                )
-              })}
+                  </span>
+                </div>
+              ))}
 
               {week.days.map((date, col) => {
                 if (!date) return null
                 const covers = layout.coversByDate.get(date)
                 if (!covers) return null
-                const split = splitCovers(covers, limits)
-                const key = `more-covers:${date}`
                 return (
-                  <div key={`c${col}`} className={styles.coverCell} style={{ gridColumn: col + 1, gridRow: laneCount + 2 }}>
-                    {split.visible.map((entry) => renderCover(entry, weekIndex))}
-                    {split.hidden.length > 0 ? (
-                      <button
-                        type="button"
-                        className={styles.moreCovers}
-                        data-focus-key={key}
-                        aria-label={`${dayLabel(date)} 완독 ${split.hidden.length}권 더보기`}
-                        onClick={() => setPanel({ kind: 'moreCovers', weekIndex, date, returnKey: key })}
-                      >
-                        +{split.hidden.length}권
-                      </button>
-                    ) : null}
-                  </div>
+                  <ul
+                    key={date}
+                    className={styles.coverCell}
+                    role="list"
+                    aria-label={`${date} 완독 도서`}
+                    style={{ gridColumn: col + 1, gridRow: '2 / -1' }}
+                  >
+                    {covers.map(renderCover)}
+                  </ul>
                 )
               })}
             </div>
-
-            {bars.hidden.length > 0 ? (
-              <button
-                type="button"
-                className={`${styles.textButton} ${styles.moreBars}`}
-                data-focus-key={moreKey}
-                onClick={() => setPanel({ kind: 'moreBars', weekIndex, returnKey: moreKey })}
-              >
-                기간 더보기 {bars.hidden.length}
-              </button>
-            ) : null}
-
-            {panelAnchor === weekIndex ? renderPanel() : null}
           </div>
         )
       })}
@@ -442,19 +257,11 @@ export default function ReadingCalendar() {
       {calendar.undatedOngoing.length > 0 ? (
         <section className={styles.undated} aria-label="시작일 미기록">
           <h3 className={styles.undatedTitle}>시작일 미기록</h3>
-          <ul className={styles.moreList}>
-            {calendar.undatedOngoing.map((entry) => {
-              const key = `undated:${entry.id}`
-              return (
-                <li key={entry.id}>
-                  <button type="button" className={styles.textButton} data-focus-key={key} onClick={() => openDetail(entry.id, 'undated', key)}>
-                    {entry.title} · 읽는 중
-                  </button>
-                </li>
-              )
-            })}
+          <ul className={styles.undatedList} role="list">
+            {calendar.undatedOngoing.map((entry) => (
+              <li key={entry.id}>{entry.title} · 읽는 중</li>
+            ))}
           </ul>
-          {panelAnchor === 'undated' ? renderPanel() : null}
         </section>
       ) : null}
     </div>

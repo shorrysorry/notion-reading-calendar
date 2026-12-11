@@ -11,19 +11,13 @@ import {
 import { DEMO_ENTRIES, DEMO_TODAY } from '@/lib/calendar/fixture'
 import {
   buildMonthLayout,
-  colorIndexOf,
   gridColumn,
-  layoutLimits,
-  splitCovers,
-  splitSegments,
   weekStarts,
   type MonthLayout,
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
 import type { DoneEntry, Entry, OngoingEntry } from '@/lib/calendar/types'
 
-const NARROW = layoutLimits(320)
-const WIDE = layoutLimits(768)
 
 function done(id: string, bookId: string, start: string | null, end: string, title = bookId): DoneEntry {
   return { id, bookId, title, coverUrl: null, pageUrl: null, status: 'done', start, end }
@@ -100,18 +94,16 @@ describe('U03 월 경계에서 막대 자르기', () => {
   })
 })
 
-describe('U04 여러 도서 관계, 재독, 제목 순 정렬', () => {
-  it('c와 d가 각각 9/10, a는 9/10과 9/14, 9/10 순서는 a·c·d', () => {
-    const { layout } = layoutFor('2026-09')
-    expect(coverIds(layout, '2026-09-10')).toEqual(['done:r1:a', 'done:r3:c', 'done:r3:d'])
+describe('U04 여러 도서 관계, 재독, 완독 표지 최대 두 권', () => {
+  it('c와 d가 각각 9/10, a는 9/10과 9/14, 9/10에는 먼저 등록한 두 권을 표시', () => {
+    const entries = DEMO_ENTRIES.map((entry) =>
+      entry.id === 'done:r3:d' ? { ...entry, createdAt: 1 } : entry,
+    )
+    const { layout } = layoutFor('2026-09', entries)
+    expect(coverIds(layout, '2026-09-10')).toEqual(['done:r3:d', 'done:r1:a'])
     expect(coverIds(layout, '2026-09-14')).toEqual(['done:r6:a'])
   })
 
-  it('9/10의 3권은 320px에서 +2권, 768px에서 +1권', () => {
-    const covers = layoutFor('2026-09').layout.coversByDate.get('2026-09-10') ?? []
-    expect(splitCovers(covers, NARROW).hidden).toHaveLength(2)
-    expect(splitCovers(covers, WIDE).hidden).toHaveLength(1)
-  })
 })
 
 describe('U05 진행 중과 미래 시작일', () => {
@@ -127,7 +119,7 @@ describe('U05 진행 중과 미래 시작일', () => {
 
 describe('U06 시작일이 완독일보다 늦음, 당일 완독', () => {
   it('시작 9/11·완독 9/10은 표지만, 9/14 당일 완독은 1칸 막대와 표지', () => {
-    const entries = [...DEMO_ENTRIES, done('done:rx:h', 'h', '2026-09-11', '2026-09-10')]
+    const entries = [...DEMO_ENTRIES, { ...done('done:rx:h', 'h', '2026-09-11', '2026-09-10'), createdAt: 1 }]
     const { layout, stats } = layoutFor('2026-09', entries)
     expect(piecesOf(layout, 'done:rx:h')).toEqual([])
     expect(coverIds(layout, '2026-09-10')).toContain('done:rx:h')
@@ -168,16 +160,15 @@ describe('U07 KST 경계와 배치 충돌', () => {
   })
 })
 
-describe('U08 더보기 개수, 연도 경계, 윤년', () => {
-  it('9/3을 공유하는 기간 네 건은 320px에서 2개, 768px에서 1개 숨김', () => {
+describe('U08 겹치는 막대, 연도 경계, 윤년', () => {
+  it('9/3을 공유하는 기간 네 건은 서로 다른 줄에 표시', () => {
     const { layout } = layoutFor('2026-09', [
       done('done:k1:1', 'k1', '2026-09-01', '2026-09-03'),
       done('done:k2:1', 'k2', '2026-09-02', '2026-09-04'),
       done('done:k3:1', 'k3', '2026-09-03', '2026-09-05'),
       done('done:k4:1', 'k4', '2026-09-03', '2026-09-03'),
     ])
-    expect(splitSegments(layout.weeks[0], NARROW).hidden).toHaveLength(2)
-    expect(splitSegments(layout.weeks[0], WIDE).hidden).toHaveLength(1)
+    expect(layout.weeks[0].segments.map(({ lane }) => lane)).toEqual([0, 1, 2, 3])
   })
 
   it('2026-12 다음은 2027-01, 2028-02에 29일이 있다', () => {
@@ -200,10 +191,17 @@ describe('U08 더보기 개수, 연도 경계, 윤년', () => {
     expect(parseMonth(['2026-09'])).toBeNull()
   })
 
-  it('책 색은 bookId로 안정적으로 정해진다', () => {
-    expect(colorIndexOf('a')).toBe(colorIndexOf('a'))
-    expect(layoutFor('2026-09').layout.weeks.flatMap((w) => w.segments).filter((s) => s.bookId === 'a').map((s) => s.colorIndex))
-      .toEqual(Array(3).fill(colorIndexOf('a')))
+  it('한 회차의 색은 주와 월이 바뀌어도 같고 연속 네 회차는 서로 다른 색이다', () => {
+    const entries = Array.from({ length: 8 }, (_, index) =>
+      done(`done:${index}:book`, `book-${index}`, `2026-08-${22 + index}`, '2026-09-10'),
+    )
+    const august = layoutFor('2026-08', entries).response.entries
+    const september = layoutFor('2026-09', entries).response.entries
+    const colors = august.map((entry) => entry.colorIndex)
+    expect(september.map((entry) => entry.colorIndex)).toEqual(colors)
+    for (let index = 3; index < colors.length; index++) {
+      expect(new Set(colors.slice(index - 3, index + 1)).size).toBe(4)
+    }
   })
 })
 

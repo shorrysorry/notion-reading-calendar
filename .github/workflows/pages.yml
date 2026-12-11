@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '13,43 * * * *'
+    - cron: '0,15,30,45 * * * *'
 
 permissions:
   contents: read

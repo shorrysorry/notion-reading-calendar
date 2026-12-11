@@ -146,7 +146,7 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 - `CALENDAR_SOURCE`는 `demo`(기본값)와 `notion` 두 값이다. 모드는 URL·쿠키·요청 헤더로 바꿀 수 없다. `notion` 모드에서 필수 값이 없거나 모드 값이 잘못되면 설정 오류를 반환한다.
 - 로컬 개발·테스트는 `demo`, 실데이터 확인은 `.env.local`에 `notion`과 토큰을 넣어 실행한다.
 - **GitHub Pages 배포**. Settings → Pages → Source를 GitHub Actions로 설정한다. Actions secrets에 `NOTION_TOKEN`, `NOTION_BOOKS_DATA_SOURCE_ID`, `NOTION_READING_LOG_DATA_SOURCE_ID`를 등록한다. 워크플로는 정적 사이트를 빌드한 다음 읽기 전용으로 Notion을 조회해 공개용 `calendar-data.json`과 필요한 표지 파일을 생성한다. Pages에 올리는 산출물에는 승인된 표시 필드와 화면용 식별자만 포함한다.
-- **갱신**. `main`에 푸시할 때, 매시 13분과 43분, 그리고 Actions에서 수동으로 실행할 때 위젯을 갱신한다. 변경은 다음 성공한 배포가 끝난 뒤에 표시된다. Notion 조회나 배포에 실패하면 새 산출물의 공개가 완료되지 않아 이전 배포가 유지된다. 공개를 중지하려면 정기 워크플로를 비활성화하고 Settings → Pages에서 사이트 게시를 해제한다.
+- **갱신**. `main`에 푸시할 때, 매시 00분·15분·30분·45분, 그리고 Actions에서 수동으로 실행할 때 위젯을 갱신한다. 변경은 다음 성공한 배포가 끝난 뒤에 표시된다. Notion 조회나 배포에 실패하면 새 산출물의 공개가 완료되지 않아 이전 배포가 유지된다. 공개를 중지하려면 정기 워크플로를 비활성화하고 Settings → Pages에서 사이트 게시를 해제한다.
 - **로컬 캐시**. 데모 성공 응답은 `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`을 쓰고, 실데이터 확인과 오류 응답은 `no-store`를 쓴다.
 - **임베드**: 배포 주소의 `/widget`을 Book 페이지의 `/embed` 블록에 넣는다. 로그인이 없으므로 노션 데스크톱·모바일 앱에서도 동작해야 한다. 프레임을 거부하는 헤더(`X-Frame-Options: DENY`, `frame-ancestors 'none'`)를 붙이지 않는다. 임베드 높이는 실측해 맞춘다.
 - 로컬 실데이터 상세의 "원본 열기" 링크는 노션 도서 페이지로 간다. 공개 위젯에서는 링크를 제공하지 않는다.

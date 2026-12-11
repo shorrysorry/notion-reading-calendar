@@ -123,7 +123,7 @@ describe('N01 Notion 달력 API', () => {
     expect(result.entries).toHaveLength(26)
     expect(result.entries).toContainEqual({
       id: 'done:done-1:book-26', bookId: 'book-26', title: '책 26',
-      start: '2026-08-29', end: '2026-09-01', status: 'done',
+      start: '2026-08-29', end: '2026-09-01', status: 'done', colorIndex: expect.any(Number),
       coverUrl: 'https://images.example.com/cover', pageUrl: 'https://notion.so/book',
     })
     expect(result.undatedOngoing).toEqual([])

@@ -6,6 +6,7 @@ import {
   toDayNumber,
   weekdayIndex,
 } from './date'
+import { PALETTE, colorHash } from './colors'
 import { barRange } from './normalize'
 import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from './types'
 
@@ -30,30 +31,8 @@ export type WeekLayout = {
 export type MonthLayout = {
   month: Month
   weeks: WeekLayout[]
-  /** 완독일별 표지 목록 (제목 순, 같으면 ID 순) */
+  /** 완독일별 표지 목록 (등록 순으로 최대 두 권) */
   coversByDate: Map<LocalDate, DoneEntry[]>
-}
-
-export type LayoutLimits = { maxLanes: number; maxCovers: number }
-
-/** 저채도 파스텔. 색만으로 책을 구분하지 않도록 막대는 제목을 가진 버튼으로 그린다 */
-export const PALETTE = ['#f3c6c6', '#f6d7b0', '#efe3a8', '#c9e4c5', '#bfdfe6', '#c8d3f0', '#dccbef', '#efc9dd']
-
-const NARROW_BREAKPOINT = 480
-const collator = new Intl.Collator('ko')
-
-export function layoutLimits(width: number): LayoutLimits {
-  return width >= NARROW_BREAKPOINT ? { maxLanes: 3, maxCovers: 2 } : { maxLanes: 2, maxCovers: 1 }
-}
-
-/** bookId의 안정적인 해시(FNV-1a 32bit)로 팔레트 색을 고른다 */
-export function colorIndexOf(bookId: string): number {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < bookId.length; i++) {
-    hash ^= bookId.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193) >>> 0
-  }
-  return hash % PALETTE.length
 }
 
 /** CSS Grid 시작선은 인덱스+1, 끝선은 끝 인덱스+2 */
@@ -73,6 +52,12 @@ export function weekStarts(month: Month): LocalDate[] {
 }
 
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+export function compareCompletionOrder(a: DoneEntry, b: DoneEntry): number {
+  const aOrder = a.completionOrder ?? a.createdAt ?? Number.MAX_SAFE_INTEGER
+  const bOrder = b.completionOrder ?? b.createdAt ?? Number.MAX_SAFE_INTEGER
+  return aOrder - bOrder || byId(a, b)
+}
 
 export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {
   const { month, today } = calendar
@@ -101,7 +86,7 @@ export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {
         status: entry.status,
         startCol: toDayNumber(start) - toDayNumber(monday),
         endCol: toDayNumber(end) - toDayNumber(monday),
-        colorIndex: colorIndexOf(entry.bookId),
+        colorIndex: entry.colorIndex ?? colorHash(entry.bookId) % PALETTE.length,
       })
     }
 
@@ -115,8 +100,8 @@ export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {
     list.push(entry)
     coversByDate.set(entry.end, list)
   }
-  for (const list of coversByDate.values()) {
-    list.sort((a, b) => collator.compare(a.title, b.title) || byId(a, b))
+  for (const [date, list] of coversByDate) {
+    coversByDate.set(date, list.sort(compareCompletionOrder).slice(0, 2))
   }
 
   return { month, weeks, coversByDate }
@@ -140,16 +125,4 @@ export function assignLanes(pieces: Omit<BarSegment, 'lane'>[]): BarSegment[] {
     laneEnds[lane] = piece.endCol
     return { ...piece, lane }
   })
-}
-
-/** 주의 막대 중 보일 것과 `기간 더보기 N`으로 숨길 것 */
-export function splitSegments(week: WeekLayout, limits: LayoutLimits) {
-  const visible = week.segments.filter((s) => s.lane < limits.maxLanes)
-  const hidden = week.segments.filter((s) => s.lane >= limits.maxLanes)
-  return { visible, hidden }
-}
-
-/** 날짜의 표지 중 보일 것과 `+N권`으로 숨길 것 */
-export function splitCovers(covers: DoneEntry[], limits: LayoutLimits) {
-  return { visible: covers.slice(0, limits.maxCovers), hidden: covers.slice(limits.maxCovers) }
 }

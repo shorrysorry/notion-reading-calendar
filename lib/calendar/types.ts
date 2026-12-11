@@ -11,12 +11,19 @@ type EntryBase = {
   bookId: string
   title: string
   round?: number
+  colorIndex?: number
   coverUrl: string | null
   /** 도서 원본의 HTTPS 주소, 샘플에서는 null */
   pageUrl: string | null
 }
 
-export type DoneEntry = EntryBase & { status: 'done'; start: LocalDate | null; end: LocalDate }
+export type DoneEntry = EntryBase & {
+  status: 'done'
+  start: LocalDate | null
+  end: LocalDate
+  createdAt?: number
+  completionOrder?: number
+}
 export type OngoingEntry = EntryBase & { status: 'ongoing'; start: LocalDate | null; end: null }
 export type Entry = DoneEntry | OngoingEntry
 export type UndatedOngoingEntry = OngoingEntry & { start: null }

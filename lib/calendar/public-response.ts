@@ -1,7 +1,8 @@
 import 'server-only'
 
 import { createHmac } from 'node:crypto'
-import type { CalendarResponse, Entry } from './types'
+import { compareCompletionOrder } from './layout'
+import type { CalendarResponse, DoneEntry, Entry } from './types'
 
 export type PublicCalendarScope = {
   key: string
@@ -23,6 +24,15 @@ export function publicCalendarEntries(entries: Entry[], scope: PublicCalendarSco
   const identify = (type: 'book' | 'entry', id: string) =>
     createHmac('sha256', scope.key).update(`${type}:${id}`).digest('base64url')
 
+  const completionOrder = new Map<string, number>()
+  const countsByDay = new Map<string, number>()
+  const completed = entries.filter((entry): entry is DoneEntry => entry.status === 'done')
+  for (const entry of completed.sort(compareCompletionOrder)) {
+    const order = countsByDay.get(entry.end) ?? 0
+    completionOrder.set(entry.id, order)
+    countsByDay.set(entry.end, order + 1)
+  }
+
   const project = (entry: Entry): Entry => {
     const internalIds = [scope.key, ...scope.sourceIds, entry.bookId, ...entry.id.split(':').slice(1)]
     const visible = {
@@ -32,10 +42,11 @@ export function publicCalendarEntries(entries: Entry[], scope: PublicCalendarSco
       coverUrl: publicCover(entry.coverUrl, internalIds),
       pageUrl: null,
       ...(entry.round === undefined ? {} : { round: entry.round }),
+      ...(entry.colorIndex === undefined ? {} : { colorIndex: entry.colorIndex }),
       start: entry.start,
     }
     return entry.status === 'done'
-      ? { ...visible, status: 'done', end: entry.end }
+      ? { ...visible, status: 'done', end: entry.end, completionOrder: completionOrder.get(entry.id) }
       : { ...visible, status: 'ongoing', end: null }
   }
 

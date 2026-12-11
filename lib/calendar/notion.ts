@@ -25,7 +25,7 @@ type SourceSchema = {
 
 type JsonObject = Record<string, unknown>
 type ReadNotion = (url: URL, body?: JsonObject) => Promise<JsonObject>
-type NotionPage = { id: string; url: unknown; properties: JsonObject }
+type NotionPage = { id: string; url: unknown; createdTime: unknown; properties: JsonObject }
 
 const pendingLoads = new Map<string, Promise<Entry[]>>()
 let nextQueryTime = 0
@@ -119,7 +119,10 @@ async function readEntries(settings: NotionSettings): Promise<Entry[]> {
           ...(round === undefined ? {} : { round }),
         }
         if (end === null) entries.push({ ...base, status: 'ongoing', end: null })
-        else entries.push({ ...base, status: 'done', end })
+        else {
+          const createdAt = typeof page.createdTime === 'string' ? Date.parse(page.createdTime) : NaN
+          entries.push({ ...base, status: 'done', end, ...(Number.isFinite(createdAt) ? { createdAt } : {}) })
+        }
       }
     }
   }
@@ -186,7 +189,7 @@ async function queryPages(read: ReadNotion, signal: AbortSignal, id: string, fie
     return read(url, { page_size: 100, result_type: 'page', ...(cursor ? { start_cursor: cursor } : {}) })
   }, (item) => {
     const page = requireObject(item)
-    return { id: requireId(page.id), url: page.url, properties: requireObject(page.properties) }
+    return { id: requireId(page.id), url: page.url, createdTime: page.created_time, properties: requireObject(page.properties) }
   })
 }
 

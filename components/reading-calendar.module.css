@@ -1,6 +1,6 @@
 .root {
-  --cover-width: 44px;
-  --bar-row: 22px;
+  --cover-width: 66px;
+  --bar-row: 17px;
   --pad: 16px;
   container-type: inline-size;
   max-width: 960px;
@@ -89,7 +89,6 @@
   font-weight: 700;
 }
 
-/* 막대: 터치 영역(버튼)과 색 띠를 분리한다 */
 .bar {
   display: flex;
   align-items: center;
@@ -98,17 +97,16 @@
   padding: 2px 1px;
   border: 0;
   background: transparent;
-  cursor: pointer;
 }
 
 .barBand {
   display: block;
   width: 100%;
-  height: 16px;
+  height: 12px;
   padding: 0 4px;
   border-radius: 4px;
   font-size: 0.7rem;
-  line-height: 16px;
+  line-height: 12px;
   color: #3a3a3a;
   text-align: left;
   overflow: hidden;
@@ -117,24 +115,29 @@
 }
 
 .coverCell {
+  list-style: none;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
   align-items: flex-start;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding: 2px 0;
+  padding: 2px 0 6px;
+  z-index: 1;
 }
 
 .cover {
-  width: var(--cover-width);
+  width: min(86%, var(--cover-width));
   aspect-ratio: 2 / 3;
   padding: 0;
   border: 0;
   border-radius: 3px;
   overflow: hidden;
   background: var(--surface);
-  cursor: pointer;
+}
+
+.cover:not(:only-child) {
+  width: min(calc((100% - 4px) / 2), var(--cover-width));
 }
 
 .cover img {
@@ -155,22 +158,11 @@
   overflow-wrap: anywhere;
 }
 
-.coverText span {
+.coverText > span {
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.moreCovers {
-  max-width: 100%;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  font-size: 0.7rem;
-  color: var(--accent);
-  white-space: nowrap;
-  cursor: pointer;
 }
 
 .textButton {
@@ -182,58 +174,7 @@
   cursor: pointer;
 }
 
-.moreBars {
-  display: block;
-  margin-left: auto;
-  font-size: 0.75rem;
-}
-
-.panel {
-  /* 떠 있는 표지를 패널 안에 가둔다 */
-  display: flow-root;
-  margin: 6px 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.panelHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.panelTitle {
-  font-size: 1rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.detailCover {
-  float: left;
-  width: 64px;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  margin-right: 12px;
-  border-radius: 4px;
-}
-
-.detailList {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 8px;
-  font-size: 0.85rem;
-  margin-bottom: 8px;
-}
-
-.detailList dt {
-  color: var(--muted);
-}
-
-.moreList {
+.undatedList {
   list-style: none;
   display: flex;
   flex-direction: column;
@@ -263,12 +204,23 @@
   margin-bottom: 4px;
 }
 
-/* 좁은 위젯(480px 미만): 외곽 여백 8px, 표지 최대 28px. JS의 layoutLimits와 같은 측정값으로 켠다 */
+/* 좁은 위젯(480px 미만): 외곽 여백 8px, 표지 최대 42px. */
 .narrow {
   --pad: 8px;
-  --cover-width: 28px;
+  --cover-width: 42px;
 }
 
 .narrow .header {
   flex-wrap: wrap;
+}
+
+.screenReaderOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
