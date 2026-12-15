@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
+import { renderMonthImage } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
@@ -13,7 +14,12 @@ import { normalizeCalendar } from '@/lib/calendar/normalize'
 import type { CalendarResponse, DoneEntry, Entry, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
-const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+/** 일요일 0 ~ 토요일 6 */
+function weekendClass(col: number): string {
+  return col === 0 ? styles.sunday : col === 6 ? styles.saturday : ''
+}
 
 type LoadError = { month: Month | null }
 
@@ -95,6 +101,7 @@ export default function ReadingCalendar() {
   const [loadError, setLoadError] = useState<LoadError | null>(null)
   const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set())
   const [isNarrow, setIsNarrow] = useState(false)
+  const [imageState, setImageState] = useState<'idle' | 'saving' | 'failed'>('idle')
 
   const rootRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -190,6 +197,23 @@ export default function ReadingCalendar() {
   const refreshing = pendingMonth === calendar.month
   const fetchedTime = calendar.fetchedAt ? Date.parse(calendar.fetchedAt) : NaN
 
+  const saveImage = async () => {
+    setImageState('saving')
+    try {
+      const blob = await renderMonthImage(layout, { title: monthLabel(calendar.month), weekdays: WEEKDAYS })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `reading-calendar-${calendar.month}.png`
+      link.click()
+      // 다운로드가 시작되기 전에 주소가 해제되지 않게 한다
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setImageState('idle')
+    } catch {
+      setImageState('failed')
+    }
+  }
+
   const renderCover = (entry: DoneEntry) => {
     const broken = !entry.coverUrl || brokenCovers.has(entry.id)
     return (
@@ -216,25 +240,40 @@ export default function ReadingCalendar() {
           <ThemeToggle />
           <h2 className={styles.title}>{monthLabel(calendar.month)}</h2>
         </div>
-        <nav className={styles.nav} aria-label="월 이동">
-          <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
-            ‹
+        <div className={styles.headerEnd}>
+          <nav className={styles.nav} aria-label="월 이동">
+            <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
+              ‹
+            </button>
+            <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
+              이번 달
+            </button>
+            <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
+              ›
+            </button>
+            <button type="button" className={`${styles.navButton} ${styles.refreshButton}`} aria-label="새로고침" aria-busy={refreshing} onClick={() => go(calendar.month)}>
+              {refreshing ? '…' : '↻'}
+            </button>
+          </nav>
+          <button
+            type="button"
+            className={`${styles.navButton} ${styles.imageButton}`}
+            aria-label="인스타그램용 이미지 저장"
+            title="인스타그램용 이미지 저장"
+            aria-busy={imageState === 'saving'}
+            disabled={imageState === 'saving'}
+            onClick={saveImage}
+          >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />
+            </svg>
           </button>
-          <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
-            이번 달
-          </button>
-          <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
-            ›
-          </button>
-          <button type="button" className={`${styles.navButton} ${styles.refreshButton}`} aria-label="새로고침" aria-busy={refreshing} onClick={() => go(calendar.month)}>
-            {refreshing ? '…' : '↻'}
-          </button>
-        </nav>
+        </div>
       </header>
 
       <div className={styles.weekdays} aria-hidden="true">
-        {WEEKDAYS.map((d) => (
-          <span key={d}>{d}</span>
+        {WEEKDAYS.map((d, col) => (
+          <span key={d} className={weekendClass(col)}>{d}</span>
         ))}
       </div>
 
@@ -254,7 +293,7 @@ export default function ReadingCalendar() {
                   <time
                     key={date}
                     dateTime={date}
-                    className={date === calendar.today ? `${styles.dayNumber} ${styles.today}` : styles.dayNumber}
+                    className={[styles.dayNumber, date === calendar.today && styles.today, weekendClass(col)].filter(Boolean).join(' ')}
                     style={{ gridColumn: col + 1, gridRow: 1 }}
                   >
                     {Number(date.slice(8))}
@@ -318,6 +357,7 @@ export default function ReadingCalendar() {
               </button>
             </p>
           ) : null}
+          {imageState === 'failed' ? <p role="alert">이미지를 저장하지 못했어요. 다시 눌러 주세요.</p> : null}
         </div>
         {Number.isFinite(fetchedTime) ? (
           <p>데이터 갱신 <time dateTime={calendar.fetchedAt}>{updatedAtFormat.format(fetchedTime)} (한국 시간)</time></p>

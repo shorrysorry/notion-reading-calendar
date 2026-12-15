@@ -15,7 +15,7 @@ export type BarSegment = {
   bookId: string
   title: string
   status: Entry['status']
-  /** 월요일 0 ~ 일요일 6 */
+  /** 일요일 0 ~ 토요일 6 */
   startCol: number
   endCol: number
   lane: number
@@ -40,13 +40,13 @@ export function gridColumn(segment: Pick<BarSegment, 'startCol' | 'endCol'>): st
   return `${segment.startCol + 1} / ${segment.endCol + 2}`
 }
 
-/** 월요일 시작, 마지막 일요일까지의 주 시작일(월요일) 목록 */
+/** 일요일 시작, 마지막 토요일까지의 주 시작일(일요일) 목록 */
 export function weekStarts(month: Month): LocalDate[] {
   const first = firstDayOfMonth(month)
   const last = lastDayOfMonth(month)
   const starts: LocalDate[] = []
-  for (let monday = addDays(first, -weekdayIndex(first)); monday <= last; monday = addDays(monday, 7)) {
-    starts.push(monday)
+  for (let weekStart = addDays(first, -weekdayIndex(first)); weekStart <= last; weekStart = addDays(weekStart, 7)) {
+    starts.push(weekStart)
   }
   return starts
 }
@@ -64,28 +64,28 @@ export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {
   const first = firstDayOfMonth(month)
   const last = lastDayOfMonth(month)
 
-  const weeks = weekStarts(month).map((monday): WeekLayout => {
-    const sunday = addDays(monday, 6)
+  const weeks = weekStarts(month).map((weekStart): WeekLayout => {
+    const weekEnd = addDays(weekStart, 6)
     const days = Array.from({ length: 7 }, (_, col) => {
-      const date = addDays(monday, col)
+      const date = addDays(weekStart, col)
       return date >= first && date <= last ? date : null
     })
 
-    // 책 기간을 선택 월로 자르고, 다시 이 주의 월~일로 자른다
+    // 책 기간을 선택 월로 자르고, 다시 이 주의 일~토로 자른다
     const pieces: Omit<BarSegment, 'lane'>[] = []
     for (const entry of calendar.entries) {
       const bar = barRange(entry, today)
       if (bar === null) continue
-      const start = [bar.start, first, monday].reduce((a, b) => (a > b ? a : b))
-      const end = [bar.end, last, sunday].reduce((a, b) => (a < b ? a : b))
+      const start = [bar.start, first, weekStart].reduce((a, b) => (a > b ? a : b))
+      const end = [bar.end, last, weekEnd].reduce((a, b) => (a < b ? a : b))
       if (start > end) continue
       pieces.push({
         entryId: entry.id,
         bookId: entry.bookId,
         title: entry.title,
         status: entry.status,
-        startCol: toDayNumber(start) - toDayNumber(monday),
-        endCol: toDayNumber(end) - toDayNumber(monday),
+        startCol: toDayNumber(start) - toDayNumber(weekStart),
+        endCol: toDayNumber(end) - toDayNumber(weekStart),
         colorIndex: entry.colorIndex ?? colorHash(entry.bookId) % PALETTE.length,
       })
     }

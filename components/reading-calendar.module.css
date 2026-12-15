@@ -25,6 +25,7 @@
 }
 
 .headerStart,
+.headerEnd,
 .nav {
   display: flex;
   gap: 4px;
@@ -47,6 +48,13 @@
 
 .themeToggle {
   display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  padding: 0;
+}
+
+.imageButton {
+  display: grid;
   place-items: center;
   inline-size: 32px;
   padding: 0;
@@ -151,6 +159,15 @@
 .today {
   color: var(--accent);
   font-weight: 700;
+}
+
+/* 오늘이 주말이면 굵기는 유지하고 요일 색을 쓴다 */
+.saturday {
+  color: var(--saturday);
+}
+
+.sunday {
+  color: var(--sunday);
 }
 
 .bar {
@@ -293,6 +310,7 @@
 }
 
 .weekdays,
+.weekdays > span,
 .dayNumber,
 .footer {
   transition: color var(--theme-fade, 0ms), border-color var(--theme-fade, 0ms);

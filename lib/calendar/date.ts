@@ -66,10 +66,10 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   return fromDayNumber(toDayNumber(date) + days)
 }
 
-/** 월요일 0 ~ 일요일 6 */
+/** 일요일 0 ~ 토요일 6 */
 export function weekdayIndex(date: LocalDate): number {
-  // 1970-01-01은 목요일(3)
-  return (((toDayNumber(date) + 3) % 7) + 7) % 7
+  // 1970-01-01은 목요일(4)
+  return (((toDayNumber(date) + 4) % 7) + 7) % 7
 }
 
 export function monthOf(date: LocalDate): Month {

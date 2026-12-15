@@ -2,16 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadNotionEntries } from '../lib/calendar/notion'
 import { publicCalendarEntries } from '../lib/calendar/public-response'
+import { allowsCanvasUse, isNotionFile, saveCover } from './covers'
 
 const output = 'out'
-const imageExtensions = new Map([
-  ['image/jpeg', 'jpg'],
-  ['image/png', 'png'],
-  ['image/webp', 'webp'],
-  ['image/gif', 'gif'],
-  ['image/avif', 'avif'],
-])
-const maxImageBytes = 5 * 1024 * 1024
 
 async function writeSnapshot() {
   const {
@@ -33,44 +26,18 @@ async function writeSnapshot() {
     if (!entry.coverUrl) continue
     const url = new URL(entry.coverUrl)
     const signed = [...url.searchParams.keys()].some((key) => /^(x-amz-signature|signature|expires)$/i.test(key))
-    if (!signed) continue
+    if (!signed && await allowsCanvasUse(url)) continue
 
     if (!cachedCovers.has(entry.bookId)) {
-      cachedCovers.set(entry.bookId, await saveSignedCover(url, entry.bookId, basePath))
+      const saved = signed && !isNotionFile(url) ? null : await saveCover(url, entry.bookId, output)
+      cachedCovers.set(entry.bookId, saved && `${basePath}/${saved}`)
     }
-    entry.coverUrl = cachedCovers.get(entry.bookId) ?? null
+    // Never publish a signed URL. Other covers can still be displayed from their original URL.
+    entry.coverUrl = cachedCovers.get(entry.bookId) ?? (signed ? null : entry.coverUrl)
   }
 
   await writeFile(join(output, 'calendar-data.json'), JSON.stringify({ entries, fetchedAt }))
   console.info(`Published snapshot contains ${entries.length} reading records.`)
-}
-
-async function saveSignedCover(url: URL, bookKey: string, basePath: string): Promise<string | null> {
-  // Download signed media from Notion's file endpoints. Never publish the signed URL.
-  if (!(
-    url.hostname === 'prod-files-secure.s3.us-west-2.amazonaws.com'
-    || url.hostname === 'secure.notion-static.com'
-    || (url.hostname === 's3.us-west-2.amazonaws.com'
-        && /^\/(prod-files-secure|secure\.notion-static\.com)\//.test(url.pathname))
-  )) return null
-
-  try {
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) })
-    const type = response.headers.get('content-type')?.split(';')[0].toLowerCase() ?? ''
-    const extension = imageExtensions.get(type)
-    if (!response.ok || !extension || Number(response.headers.get('content-length')) > maxImageBytes) return null
-    const image = Buffer.from(await response.arrayBuffer())
-    if (!image.length || image.length > maxImageBytes) return null
-
-    const coverDirectory = 'calendar-covers'
-    const filename = `${bookKey}.${extension}`
-    await mkdir(join(output, coverDirectory), { recursive: true })
-    await writeFile(join(output, coverDirectory, filename), image)
-    return `${basePath}/${coverDirectory}/${filename}`
-  } catch {
-    console.warn('An expiring cover could not be saved. The widget will show the book title.')
-    return null
-  }
 }
 
 writeSnapshot().catch((error: unknown) => {

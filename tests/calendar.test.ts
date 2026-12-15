@@ -50,27 +50,28 @@ function laneOf(layout: MonthLayout, entryId: string) {
 }
 
 describe('U01 월 격자', () => {
-  it('2026-09는 8/31~10/4, 5행이고 9/1은 화요일 열이다', () => {
+  it('2026-09는 8/30~10/3, 5행이고 9/1은 화요일 열이다', () => {
     const { layout } = layoutFor('2026-09')
-    expect(weekStarts('2026-09')).toEqual(['2026-08-31', '2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28'])
-    expect(addDays('2026-09-28', 6)).toBe('2026-10-04')
+    expect(weekStarts('2026-09')).toEqual(['2026-08-30', '2026-09-06', '2026-09-13', '2026-09-20', '2026-09-27'])
+    expect(addDays('2026-09-27', 6)).toBe('2026-10-03')
     expect(layout.weeks).toHaveLength(5)
-    expect(weekdayIndex('2026-09-01')).toBe(1)
+    expect(weekdayIndex('2026-09-01')).toBe(2)
     // 인접 월 날짜는 빈 칸
-    expect(layout.weeks[0].days).toEqual([null, '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05', '2026-09-06'])
-    // 9/30은 수요일(2), 10/1~10/4는 빈 칸
-    expect(layout.weeks[4].days).toEqual(['2026-09-28', '2026-09-29', '2026-09-30', null, null, null, null])
-    expect(addDays(weekStarts('2026-09')[4], 6)).toBe('2026-10-04')
-    expect(weekdayIndex('2026-10-04')).toBe(6)
+    expect(layout.weeks[0].days).toEqual([null, null, '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05'])
+    // 9/30은 수요일(3), 10/1~10/3은 빈 칸
+    expect(layout.weeks[4].days).toEqual(['2026-09-27', '2026-09-28', '2026-09-29', '2026-09-30', null, null, null])
+    expect(addDays(weekStarts('2026-09')[4], 6)).toBe('2026-10-03')
+    expect(weekdayIndex('2026-10-03')).toBe(6)
+    expect(weekdayIndex('2026-10-04')).toBe(0)
   })
 })
 
 describe('U02 주 경계에서 막대 나누기', () => {
-  it('a의 첫 완독은 9/3~6과 9/7~10 두 구간, 9/10에 표지 한 번', () => {
+  it('a의 첫 완독은 9/3~5와 9/6~10 두 구간, 9/10에 표지 한 번', () => {
     const { layout } = layoutFor('2026-09')
     expect(piecesOf(layout, 'done:r1:a')).toEqual([
-      ['2026-08-31', 3, 6],
-      ['2026-09-07', 0, 3],
+      ['2026-08-30', 4, 6],
+      ['2026-09-06', 0, 4],
     ])
     expect(coverIds(layout, '2026-09-10').filter((id) => id === 'done:r1:a')).toHaveLength(1)
     expect(gridColumn({ startCol: 3, endCol: 6 })).toBe('4 / 8')
@@ -78,16 +79,16 @@ describe('U02 주 경계에서 막대 나누기', () => {
 })
 
 describe('U03 월 경계에서 막대 자르기', () => {
-  it('b는 8월에 8/29~30과 8/31 두 조각, 9월에 9/1~4 한 조각, 표지는 9/4에만', () => {
+  it('b는 8월에 8/29와 8/30~31 두 조각, 9월에 9/1~4 한 조각, 표지는 9/4에만', () => {
     const aug = layoutFor('2026-08').layout
     expect(piecesOf(aug, 'done:r2:b')).toEqual([
-      ['2026-08-24', 5, 6],
-      ['2026-08-31', 0, 0],
+      ['2026-08-23', 6, 6],
+      ['2026-08-30', 0, 1],
     ])
     expect([...aug.coversByDate.values()].flat().map((e) => e.bookId)).not.toContain('b')
 
     const sep = layoutFor('2026-09').layout
-    expect(piecesOf(sep, 'done:r2:b')).toEqual([['2026-08-31', 1, 4]])
+    expect(piecesOf(sep, 'done:r2:b')).toEqual([['2026-08-30', 2, 5]])
     expect(coverIds(sep, '2026-09-04')).toEqual(['done:r2:b'])
     const bCoverDates = [...sep.coversByDate].filter(([, list]) => list.some((e) => e.bookId === 'b')).map(([date]) => date)
     expect(bCoverDates).toEqual(['2026-09-04'])
@@ -110,7 +111,7 @@ describe('U05 진행 중과 미래 시작일', () => {
   it('e는 9/15~18, f만 미기록 배열, 미래 시작은 둘 다에서 빠짐', () => {
     const entries = [...DEMO_ENTRIES, ongoing('ongoing:rx:g', 'g', '2026-09-20')]
     const { response, layout, stats } = layoutFor('2026-09', entries)
-    expect(piecesOf(layout, 'ongoing:r4:e')).toEqual([['2026-09-14', 1, 4]])
+    expect(piecesOf(layout, 'ongoing:r4:e')).toEqual([['2026-09-13', 2, 5]])
     expect(response.undatedOngoing.map((e) => e.id)).toEqual(['ongoing:r5:f'])
     expect(response.entries.map((e) => e.id)).not.toContain('ongoing:rx:g')
     expect(stats.hiddenFutureOngoing).toBe(1)
@@ -125,7 +126,7 @@ describe('U06 시작일이 완독일보다 늦음, 당일 완독', () => {
     expect(coverIds(layout, '2026-09-10')).toContain('done:rx:h')
     expect(stats.droppedLateStart).toBe(1)
 
-    expect(piecesOf(layout, 'done:r6:a')).toEqual([['2026-09-14', 0, 0]])
+    expect(piecesOf(layout, 'done:r6:a')).toEqual([['2026-09-13', 1, 1]])
     expect(coverIds(layout, '2026-09-14')).toEqual(['done:r6:a'])
   })
 })
@@ -227,8 +228,8 @@ describe('U09 진행 중·완독 중복 정리', () => {
     const entries = [...DEMO_ENTRIES, ongoing('ongoing:r9:b', 'b', '2026-09-10')]
     const { layout } = layoutFor('2026-09', entries)
     expect(piecesOf(layout, 'ongoing:r9:b')).toEqual([
-      ['2026-09-07', 3, 6],
-      ['2026-09-14', 0, 4],
+      ['2026-09-06', 4, 6],
+      ['2026-09-13', 0, 5],
     ])
   })
 })

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 // 화면·라우트 통합 검수 W01~W04 (docs/plan.md §10). 데모 데이터, today = 2026-09-18.
@@ -221,4 +222,63 @@ test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page
   await page.unroute(coverA)
   await page.getByRole('button', { name: '새로고침' }).click()
   await expect(cover.getByRole('img', { name: '가을 편지 · 완독' })).toBeVisible()
+})
+
+test('토요일은 파란색, 일요일은 빨간색으로 요일과 날짜를 표시한다', async ({ page }) => {
+  for (const [colorScheme, saturday, sunday] of [
+    ['light', 'rgb(47, 107, 216)', 'rgb(209, 52, 56)'],
+    ['dark', 'rgb(122, 162, 247)', 'rgb(242, 139, 130)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await openMonth(page, '2026-09')
+    await expect(page.getByText('토', { exact: true })).toHaveCSS('color', saturday)
+    await expect(page.getByText('일', { exact: true })).toHaveCSS('color', sunday)
+    await expect(page.locator('time[datetime="2026-09-05"]')).toHaveCSS('color', saturday)
+    await expect(page.locator('time[datetime="2026-09-06"]')).toHaveCSS('color', sunday)
+    const friday = await page.locator('time[datetime="2026-09-04"]').evaluate((day) => getComputedStyle(day).color)
+    expect([saturday, sunday]).not.toContain(friday)
+  }
+})
+
+test.describe('인스타그램용 이미지 저장', () => {
+  const saveButton = (page: Page) => page.getByRole('button', { name: '인스타그램용 이미지 저장' })
+
+  async function saveImage(page: Page) {
+    const [download] = await Promise.all([page.waitForEvent('download'), saveButton(page).click()])
+    return { name: download.suggestedFilename(), png: await readFile(await download.path()) }
+  }
+
+  test('화면 너비와 무관하게 보고 있는 달을 1080×1350 PNG로 내려받는다', async ({ page }) => {
+    for (const width of [320, 960]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openMonth(page, '2026-09')
+      const { name, png } = await saveImage(page)
+      expect(name).toBe('reading-calendar-2026-09.png')
+      expect(png.subarray(1, 4).toString()).toBe('PNG')
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350])
+    }
+  })
+
+  test('표지를 불러오지 못해도 저장된다', async ({ page }) => {
+    await openMonth(page, '2026-09')
+    const withCovers = await saveImage(page)
+    await page.route('**/fixtures/*.webp', (route) => route.abort())
+    const withoutCovers = await saveImage(page)
+    expect(withoutCovers.png.equals(withCovers.png)).toBe(false)
+  })
+
+  test('이미지를 만들지 못하면 알리고 다시 누르면 저장된다', async ({ page }) => {
+    await openMonth(page, '2026-09')
+    await page.evaluate(() => {
+      const original = HTMLCanvasElement.prototype.toBlob
+      HTMLCanvasElement.prototype.toBlob = function (callback) {
+        HTMLCanvasElement.prototype.toBlob = original
+        callback(null)
+      }
+    })
+    await saveButton(page).click()
+    await expect(page.locator('footer').getByRole('alert')).toContainText('이미지를 저장하지 못했어요')
+    await saveImage(page)
+    await expect(page.locator('footer').getByRole('alert')).toHaveCount(0)
+  })
 })
