@@ -9,6 +9,7 @@ import { renderMonthImage } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
+  type MonthLayout,
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
 import type { CalendarResponse, DoneEntry, Entry, Month } from '@/lib/calendar/types'
@@ -54,17 +55,31 @@ async function fetchCalendar(month: Month | null, signal: AbortSignal): Promise<
   return res.json()
 }
 
+function isDarkTheme(): boolean {
+  const { theme } = document.documentElement.dataset
+  return theme === 'dark' || (theme === undefined && window.matchMedia('(prefers-color-scheme: dark)').matches)
+}
+
+/**
+ * 노션 임베드는 iframe 안의 다운로드를 조용히 막지만 새 창은 허용한다.
+ * 같은 달과 테마로 위젯을 새 탭에 열고, 그 탭이 save=1을 보고 저장한다.
+ */
+function openSaveTab(month: Month) {
+  const url = new URL(window.location.href)
+  url.searchParams.set('month', month)
+  url.searchParams.set('theme', isDarkTheme() ? 'dark' : 'light')
+  url.searchParams.set('save', '1')
+  window.open(url, '_blank', 'noopener')
+}
+
 function ThemeToggle() {
   return (
     <button
       type="button"
       className={`${styles.navButton} ${styles.themeToggle}`}
       onClick={() => {
-        const { dataset } = document.documentElement
-        const isDark = dataset.theme === 'dark'
-          || (dataset.theme === undefined && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        const theme = isDark ? 'light' : 'dark'
-        dataset.theme = theme
+        const theme = isDarkTheme() ? 'light' : 'dark'
+        document.documentElement.dataset.theme = theme
 
         try {
           localStorage.setItem('reading-calendar-theme', theme)
@@ -162,6 +177,37 @@ export default function ReadingCalendar() {
   }, [])
 
   const layout = useMemo(() => (calendar ? buildMonthLayout(calendar) : null), [calendar])
+
+  const saveImage = useCallback(async (target: MonthLayout) => {
+    setImageState('saving')
+    try {
+      const blob = await renderMonthImage(target, { title: monthLabel(target.month), weekdays: WEEKDAYS })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `reading-calendar-${target.month}.png`
+      link.click()
+      // 다운로드가 시작되기 전에 주소가 해제되지 않게 한다
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setImageState('idle')
+    } catch {
+      setImageState('failed')
+    }
+  }, [])
+
+  // 임베드에서 연 저장용 탭이면 달력을 받은 뒤 한 번 저장한다
+  useEffect(() => {
+    if (!layout) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('save') !== '1') return
+    // 새로고침할 때 다시 저장하거나 테마 선택을 덮어쓰지 않게 지운다
+    url.searchParams.delete('save')
+    url.searchParams.delete('theme')
+    window.history.replaceState(window.history.state, '', url)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 주소로 요청받은 저장을 시작한다
+    void saveImage(layout)
+  }, [layout, saveImage])
+
   if (invalidParam) {
     return (
       <div className={styles.root} ref={rootRef}>
@@ -196,23 +242,6 @@ export default function ReadingCalendar() {
   const thisMonth = monthOf(calendar.today)
   const refreshing = pendingMonth === calendar.month
   const fetchedTime = calendar.fetchedAt ? Date.parse(calendar.fetchedAt) : NaN
-
-  const saveImage = async () => {
-    setImageState('saving')
-    try {
-      const blob = await renderMonthImage(layout, { title: monthLabel(calendar.month), weekdays: WEEKDAYS })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `reading-calendar-${calendar.month}.png`
-      link.click()
-      // 다운로드가 시작되기 전에 주소가 해제되지 않게 한다
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      setImageState('idle')
-    } catch {
-      setImageState('failed')
-    }
-  }
 
   const renderCover = (entry: DoneEntry) => {
     const broken = !entry.coverUrl || brokenCovers.has(entry.id)
@@ -262,7 +291,7 @@ export default function ReadingCalendar() {
             title="인스타그램용 이미지 저장"
             aria-busy={imageState === 'saving'}
             disabled={imageState === 'saving'}
-            onClick={saveImage}
+            onClick={() => (window.self === window.top ? void saveImage(layout) : openSaveTab(calendar.month))}
           >
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />

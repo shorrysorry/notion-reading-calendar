@@ -281,4 +281,36 @@ test.describe('인스타그램용 이미지 저장', () => {
     await saveImage(page)
     await expect(page.locator('footer').getByRole('alert')).toHaveCount(0)
   })
+
+  test('다운로드를 막는 임베드에서는 새 탭이 같은 달과 테마로 한 번 저장한다', async ({ page, context, baseURL }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.route('**/host', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        // 노션 임베드와 같은 제한: 새 창은 허용하고 다운로드는 허용하지 않는다
+        body: `<iframe width="900" height="900" src="${baseURL}/widget?month=2026-10"
+          sandbox="allow-scripts allow-popups allow-forms allow-same-origin allow-popups-to-escape-sandbox"></iframe>`,
+      }),
+    )
+    await page.goto('/host')
+    const frame = page.frameLocator('iframe')
+    await frame.getByRole('button', { name: /화면 테마 전환/ }).click()
+    await frame.getByRole('button', { name: '이전 달' }).click()
+    await expect(frame.getByRole('heading', { level: 2, name: '2026년 9월' })).toBeVisible()
+
+    const downloads: string[] = []
+    context.on('page', (tab) => tab.on('download', (download) => downloads.push(download.suggestedFilename())))
+    const [tab] = await Promise.all([
+      context.waitForEvent('page'),
+      frame.getByRole('button', { name: '인스타그램용 이미지 저장' }).click(),
+    ])
+    await expect.poll(() => downloads).toEqual(['reading-calendar-2026-09.png'])
+    await expect(tab.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(tab).toHaveURL(/\/widget\?month=2026-09$/)
+
+    await tab.reload()
+    await expect(tab.getByRole('heading', { level: 2, name: '2026년 9월' })).toBeVisible()
+    await tab.waitForTimeout(500)
+    expect(downloads).toHaveLength(1)
+  })
 })
