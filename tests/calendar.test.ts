@@ -237,14 +237,14 @@ describe('U09 진행 중·완독 중복 정리', () => {
 
 describe('연간 이미지 배치', () => {
   it('권수가 달라도 모든 표지가 이미지 안에 들어간다', () => {
-    for (const count of [1, 2, 5, 20, 60]) {
-      const { columns, width } = fitYearGrid(count)
+    for (const height of [1194, 1264]) for (const count of [1, 2, 5, 20, 60]) {
+      const { columns, width } = fitYearGrid(count, height)
       const rows = Math.ceil(count / columns)
       expect(width).toBeGreaterThan(50)
       expect(columns * width + (columns - 1) * 20).toBeLessThanOrEqual(1080 - 72 + 0.01)
-      expect(rows * (width * 1.5 + 36) + (rows - 1) * 20).toBeLessThanOrEqual(1350 - 36 - 120 + 0.01)
+      expect(rows * (width * 1.5 + 36) + (rows - 1) * 20).toBeLessThanOrEqual(height + 0.01)
     }
-    expect(fitYearGrid(5).columns).toBe(3)
+    expect(fitYearGrid(5, 1194).columns).toBe(3)
   })
 })
 

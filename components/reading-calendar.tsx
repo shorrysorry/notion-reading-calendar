@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
-import { renderMonthImage, renderYearImage } from '@/lib/calendar/image'
+import { renderMonthImage, renderYearImage, type ImageFormat } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
@@ -22,6 +22,12 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 function weekendClass(col: number): string {
   return col === 0 ? styles.sunday : col === 6 ? styles.saturday : ''
 }
+
+const IMAGE_BUTTONS: { format: ImageFormat; label: string; icon: string }[] = [
+  { format: 'feed', label: '인스타그램 피드용 이미지 저장 (4:5)', icon: 'M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5' },
+  // 세로로 긴 화면 안의 내려받기 화살표
+  { format: 'story', label: '인스타그램 스토리용 이미지 저장 (9:16)', icon: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2m4 5v9m-3-3 3 3 3-3' },
+]
 
 type View = 'month' | 'year'
 
@@ -74,13 +80,13 @@ function isDarkTheme(): boolean {
 
 /**
  * 노션 임베드는 iframe 안의 다운로드를 조용히 막지만 새 창은 허용한다.
- * 같은 달과 테마로 위젯을 새 탭에 열고, 그 탭이 save=1을 보고 저장한다.
+ * 같은 달과 테마로 위젯을 새 탭에 열고, 그 탭이 save를 보고 저장한다.
  */
-function openSaveTab(month: Month) {
+function openSaveTab(month: Month, format: ImageFormat) {
   const url = new URL(window.location.href)
   url.searchParams.set('month', month)
   url.searchParams.set('theme', isDarkTheme() ? 'dark' : 'light')
-  url.searchParams.set('save', '1')
+  url.searchParams.set('save', format)
   window.open(url, '_blank', 'noopener')
 }
 
@@ -234,18 +240,18 @@ export default function ReadingCalendar() {
     window.history.replaceState(window.history.state, '', url)
   }
 
-  const saveImage = useCallback(async () => {
+  const saveImage = useCallback(async (format: ImageFormat) => {
     if (!calendar || !layout) return
     const isYear = view === 'year'
     setImageState('saving')
     try {
       const blob = isYear
-        ? await renderYearImage(yearBooks, yearLabel(calendar.month))
-        : await renderMonthImage(layout, { title: monthLabel(calendar.month), weekdays: WEEKDAYS })
+        ? await renderYearImage(yearBooks, yearLabel(calendar.month), format)
+        : await renderMonthImage(layout, { title: monthLabel(calendar.month), weekdays: WEEKDAYS }, format)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `reading-calendar-${isYear ? calendar.month.slice(0, 4) : calendar.month}.png`
+      link.download = `reading-calendar-${isYear ? calendar.month.slice(0, 4) : calendar.month}${format === 'story' ? '-story' : ''}.png`
       link.click()
       // 다운로드가 시작되기 전에 주소가 해제되지 않게 한다
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -259,13 +265,14 @@ export default function ReadingCalendar() {
   useEffect(() => {
     if (!layout) return
     const url = new URL(window.location.href)
-    if (url.searchParams.get('save') !== '1') return
+    const format = url.searchParams.get('save')
+    if (format !== 'feed' && format !== 'story') return
     // 새로고침할 때 다시 저장하거나 테마 선택을 덮어쓰지 않게 지운다
     url.searchParams.delete('save')
     url.searchParams.delete('theme')
     window.history.replaceState(window.history.state, '', url)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 주소로 요청받은 저장을 시작한다
-    void saveImage()
+    void saveImage(format)
   }, [layout, saveImage])
 
   if (invalidParam) {
@@ -361,19 +368,22 @@ export default function ReadingCalendar() {
               {refreshing ? '…' : '↻'}
             </button>
           </nav>
-          <button
-            type="button"
-            className={`${styles.navButton} ${styles.imageButton}`}
-            aria-label="인스타그램용 이미지 저장"
-            title="인스타그램용 이미지 저장"
-            aria-busy={imageState === 'saving'}
-            disabled={imageState === 'saving' || (isYear && yearBooks.length === 0)}
-            onClick={() => (window.self === window.top ? void saveImage() : openSaveTab(calendar.month))}
-          >
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />
-            </svg>
-          </button>
+          {IMAGE_BUTTONS.map(({ format, label, icon }) => (
+            <button
+              key={format}
+              type="button"
+              className={`${styles.navButton} ${styles.imageButton}`}
+              aria-label={label}
+              title={label}
+              aria-busy={imageState === 'saving'}
+              disabled={imageState === 'saving' || (isYear && yearBooks.length === 0)}
+              onClick={() => (window.self === window.top ? void saveImage(format) : openSaveTab(calendar.month, format))}
+            >
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d={icon} />
+              </svg>
+            </button>
+          ))}
         </div>
       </header>
 

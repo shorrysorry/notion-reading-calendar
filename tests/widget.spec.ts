@@ -246,6 +246,14 @@ test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page
   await expect(cover.getByRole('img', { name: '가을 편지 · 완독' })).toBeVisible()
 })
 
+test('너비가 어중간해도 상단 버튼이 넘치지 않는다', async ({ page }) => {
+  for (const width of [375, 480, 500, 540]) {
+    await page.setViewportSize({ width, height: 700 })
+    await openMonth(page, '2026-12')
+    await expectNoHorizontalScroll(page)
+  }
+})
+
 test('토요일은 파란색, 일요일은 빨간색으로 요일과 날짜를 표시한다', async ({ page }) => {
   for (const [colorScheme, saturday, sunday] of [
     ['light', 'rgb(47, 107, 216)', 'rgb(209, 52, 56)'],
@@ -303,7 +311,7 @@ test.describe('연도별 보기', () => {
 })
 
 test.describe('인스타그램용 이미지 저장', () => {
-  const saveButton = (page: Page) => page.getByRole('button', { name: '인스타그램용 이미지 저장' })
+  const saveButton = (page: Page) => page.getByRole('button', { name: /피드용 이미지 저장/ })
 
   async function saveImage(page: Page) {
     const [download] = await Promise.all([page.waitForEvent('download'), saveButton(page).click()])
@@ -318,6 +326,31 @@ test.describe('인스타그램용 이미지 저장', () => {
       expect(name).toBe('reading-calendar-2026-09.png')
       expect(png.subarray(1, 4).toString()).toBe('PNG')
       expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350])
+    }
+  })
+
+  test('스토리용은 1080×1920으로 저장하고 위아래 250px에는 배경만 둔다', async ({ page }) => {
+    for (const [query, file] of [
+      ['month=2026-09', 'reading-calendar-2026-09-story.png'],
+      ['month=2026-09&view=year', 'reading-calendar-2026-story.png'],
+    ]) {
+      await page.goto(`/widget?${query}`)
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: /스토리용 이미지 저장/ }).click(),
+      ])
+      expect(download.suggestedFilename()).toBe(file)
+      const png = await readFile(await download.path())
+      const result = await page.evaluate(async (base64) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, 0, 0)
+        const drawn = (top: number, height: number) =>
+          new Set(new Uint32Array(ctx.getImageData(0, top, image.width, height).data.buffer)).size > 1
+        return { size: [image.width, image.height], top: drawn(0, 250), middle: drawn(250, 1420), bottom: drawn(1670, 250) }
+      }, png.toString('base64'))
+      expect(result).toEqual({ size: [1080, 1920], top: false, middle: true, bottom: false })
     }
   })
 
@@ -356,7 +389,7 @@ test.describe('인스타그램용 이미지 저장', () => {
   test('새 탭 저장 주소는 연도별 보기도 유지한다', async ({ page }) => {
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.goto('/widget?month=2026-09&view=year&theme=dark&save=1'),
+      page.goto('/widget?month=2026-09&view=year&theme=dark&save=feed'),
     ])
     expect(download.suggestedFilename()).toBe('reading-calendar-2026.png')
     await expect(page).toHaveURL(/\?month=2026-09&view=year$/)
@@ -405,7 +438,7 @@ test.describe('인스타그램용 이미지 저장', () => {
     context.on('page', (tab) => tab.on('download', (download) => downloads.push(download.suggestedFilename())))
     const [tab] = await Promise.all([
       context.waitForEvent('page'),
-      frame.getByRole('button', { name: '인스타그램용 이미지 저장' }).click(),
+      frame.getByRole('button', { name: /피드용 이미지 저장/ }).click(),
     ])
     await expect.poll(() => downloads).toEqual(['reading-calendar-2026-09.png'])
     await expect(tab.locator('html')).toHaveAttribute('data-theme', 'dark')

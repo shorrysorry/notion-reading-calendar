@@ -1,18 +1,28 @@
-// 월간 달력과 연도별 표지 모음을 인스타그램 피드 크기(4:5) PNG로 그린다.
+// 월간 달력과 연도별 표지 모음을 인스타그램 피드(4:5)나 스토리(9:16) 크기 PNG로 그린다.
 // 화면을 캡처하지 않고 같은 데이터로 다시 그려 세로 비율에 맞춘다.
 import { PALETTE } from './colors'
 import { STACK_LIMIT, type MonthLayout } from './layout'
 import type { DoneEntry } from './types'
 
-export const IMAGE_WIDTH = 1080
-export const IMAGE_HEIGHT = 1350
+export type ImageFormat = 'feed' | 'story'
+
+const IMAGE_WIDTH = 1080
+/** inset은 내용을 두지 않는 위아래 여백. 스토리는 이 영역에 프로필과 답장 칸이 겹친다 */
+const FORMATS: Record<ImageFormat, { height: number; inset: number }> = {
+  feed: { height: 1350, inset: 0 },
+  story: { height: 1920, inset: 250 },
+}
+
+/** 여백을 뺀, 내용을 그리는 높이 */
+function contentHeightOf(format: ImageFormat): number {
+  return FORMATS[format].height - FORMATS[format].inset * 2
+}
 
 // 달력을 꽉 채우되, 3:4 프로필 격자가 좌우를 34px씩 잘라도 내용은 남긴다
 const MARGIN = 36
 const TITLE_BASELINE = 84
 const WEEKDAY_BASELINE = 138
 const GRID_TOP = 154
-const GRID_BOTTOM = IMAGE_HEIGHT - 36
 const COLUMN = (IMAGE_WIDTH - MARGIN * 2) / 7
 const DAY_HEIGHT = 40
 const BAR_HEIGHT = 28
@@ -21,7 +31,6 @@ const BAR_STEP = 33
 const STACK_PEEK = { two: 22, more: 15 }
 
 const YEAR_TOP = 120
-const YEAR_HEIGHT = IMAGE_HEIGHT - MARGIN - YEAR_TOP
 const YEAR_GAP = 20
 const YEAR_CAPTION = 36
 /** 한두 권뿐인 해에 표지가 지나치게 커지지 않게 한다 */
@@ -37,10 +46,10 @@ type Brush = {
 }
 
 /** 배경, 제목, 완독 권수까지 그린 캔버스를 준비한다. 권수가 0이면 쓰지 않는다 */
-async function createBrush(title: string, count: number, entries: DoneEntry[]): Promise<Brush> {
+async function createBrush(format: ImageFormat, title: string, count: number, entries: DoneEntry[]): Promise<Brush> {
   const canvas = document.createElement('canvas')
   canvas.width = IMAGE_WIDTH
-  canvas.height = IMAGE_HEIGHT
+  canvas.height = FORMATS[format].height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas is not available')
 
@@ -55,7 +64,8 @@ async function createBrush(title: string, count: number, entries: DoneEntry[]): 
   ])
 
   ctx.fillStyle = color('background')
-  ctx.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT)
+  ctx.fillRect(0, 0, IMAGE_WIDTH, canvas.height)
+  ctx.translate(0, FORMATS[format].inset)
 
   ctx.fillStyle = color('foreground')
   ctx.font = font(52, 700)
@@ -79,10 +89,11 @@ function toPng({ ctx, covers }: Brush): Promise<Blob> {
   })
 }
 
-export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels): Promise<Blob> {
+export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels, format: ImageFormat): Promise<Blob> {
+  const gridBottom = contentHeightOf(format) - 36
   const days = [...layout.coversByDate.values()]
   const count = days.reduce((sum, list) => sum + list.length, 0)
-  const brush = await createBrush(labels.title, count, days.flatMap((list) => list.slice(0, STACK_LIMIT)))
+  const brush = await createBrush(format, labels.title, count, days.flatMap((list) => list.slice(0, STACK_LIMIT)))
   const { ctx, color, font } = brush
   /** 일요일 0 ~ 토요일 6 */
   const dayColor = (col: number) => color(col === 0 ? 'sunday' : col === 6 ? 'saturday' : 'muted')
@@ -94,7 +105,7 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
     ctx.fillText(day, MARGIN + COLUMN * (col + 0.5), WEEKDAY_BASELINE)
   })
 
-  const rowHeight = (GRID_BOTTOM - GRID_TOP) / layout.weeks.length
+  const rowHeight = (gridBottom - GRID_TOP) / layout.weeks.length
   layout.weeks.forEach((week, row) => {
     const top = GRID_TOP + rowHeight * row
     const contentTop = top + DAY_HEIGHT
@@ -151,19 +162,20 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
   })
 
   ctx.fillStyle = color('line')
-  ctx.fillRect(MARGIN, GRID_BOTTOM, IMAGE_WIDTH - MARGIN * 2, 2)
+  ctx.fillRect(MARGIN, gridBottom, IMAGE_WIDTH - MARGIN * 2, 2)
 
   return toPng(brush)
 }
 
 /** 한 해에 완독한 책의 표지를 가능한 한 크게 채워 그린다 */
-export async function renderYearImage(books: DoneEntry[], title: string): Promise<Blob> {
-  const brush = await createBrush(title, books.length, books)
+export async function renderYearImage(books: DoneEntry[], title: string, format: ImageFormat): Promise<Blob> {
+  const brush = await createBrush(format, title, books.length, books)
   const { ctx, color, font } = brush
-  const { columns, width } = fitYearGrid(books.length)
+  const yearHeight = contentHeightOf(format) - MARGIN - YEAR_TOP
+  const { columns, width } = fitYearGrid(books.length, yearHeight)
   const cellHeight = width * 1.5 + YEAR_CAPTION
   const rows = Math.ceil(books.length / columns)
-  const top = YEAR_TOP + (YEAR_HEIGHT - rows * cellHeight - (rows - 1) * YEAR_GAP) / 2
+  const top = YEAR_TOP + (yearHeight - rows * cellHeight - (rows - 1) * YEAR_GAP) / 2
 
   books.forEach((entry, i) => {
     const row = Math.floor(i / columns)
@@ -184,12 +196,12 @@ export async function renderYearImage(books: DoneEntry[], title: string): Promis
 }
 
 /** 표지가 가장 커지는 열 수와 표지 너비 */
-export function fitYearGrid(count: number): { columns: number; width: number } {
+export function fitYearGrid(count: number, height: number): { columns: number; width: number } {
   let best = { columns: 1, width: 0 }
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns)
     const byWidth = (IMAGE_WIDTH - MARGIN * 2 - YEAR_GAP * (columns - 1)) / columns
-    const byHeight = ((YEAR_HEIGHT - YEAR_GAP * (rows - 1)) / rows - YEAR_CAPTION) / 1.5
+    const byHeight = ((height - YEAR_GAP * (rows - 1)) / rows - YEAR_CAPTION) / 1.5
     const width = Math.min(byWidth, byHeight, YEAR_MAX_COVER)
     if (width > best.width) best = { columns, width }
   }

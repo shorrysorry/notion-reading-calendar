@@ -12,7 +12,7 @@ const pretendard = localFont({
 const restoreTheme = `
   try {
     const params = new URLSearchParams(location.search);
-    const theme = params.get('save') === '1' ? params.get('theme') : localStorage.getItem('reading-calendar-theme');
+    const theme = params.has('save') ? params.get('theme') : localStorage.getItem('reading-calendar-theme');
     if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
   } catch {}
 `

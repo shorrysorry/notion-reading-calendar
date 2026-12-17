@@ -12,10 +12,15 @@
 
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+.headerEnd {
+  margin-inline-start: auto;
 }
 
 .title {
@@ -431,14 +436,6 @@
   --inline-padding: 8px;
   --block-padding: 16px;
   --cover-width: 42px;
-}
-
-.narrow .header {
-  flex-wrap: wrap;
-}
-
-.narrow .headerEnd {
-  margin-inline-start: auto;
 }
 
 .narrow .yearBooks {
