@@ -247,3 +247,27 @@ describe('연간 이미지 배치', () => {
     expect(fitYearGrid(5).columns).toBe(3)
   })
 })
+
+describe('재독 횟수', () => {
+  const yearOf = (entries: Entry[], month: string) =>
+    normalizeCalendar(entries, '2026-12-17', month).response.yearBooks.map((e) => [e.id, e.readNumber])
+
+  it('다른 해의 완독까지 세고, 첫 완독에는 붙이지 않는다', () => {
+    const entries = [
+      done('done:3:a', 'a', null, '2025-06-08'),
+      done('done:1:a', 'a', null, '2018-12-31'),
+      done('done:2:a', 'a', null, '2023-07-03'),
+      done('done:4:b', 'b', null, '2025-01-01'),
+    ]
+    expect(yearOf(entries, '2018-01')).toEqual([['done:1:a', undefined]])
+    expect(yearOf(entries, '2025-01')).toEqual([['done:4:b', undefined], ['done:3:a', 3]])
+  })
+
+  it('노션에 입력한 회차가 더 크면 그 값부터 이어서 센다', () => {
+    const entries = [
+      { ...done('done:1:a', 'a', null, '2026-01-01'), round: 3 },
+      { ...done('done:2:a', 'a', null, '2026-02-01'), round: 1 },
+    ]
+    expect(yearOf(entries, '2026-01')).toEqual([['done:1:a', 3], ['done:2:a', 4]])
+  })
+})

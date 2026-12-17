@@ -1,6 +1,7 @@
 // 두 어댑터(데모·노션) 공통 후처리 (docs/plan.md §6, §7)
 import { assignReadingColors } from './colors'
 import { firstDayOfMonth, isLocalDate, lastDayOfMonth } from './date'
+import { numberRereads } from './order'
 import type {
   CalendarResponse,
   DoneEntry,
@@ -97,7 +98,8 @@ export function normalizeCalendar(
   // 3. 월 필터: 막대가 선택 월과 겹치거나 완독일이 선택 월인 항목
   const first = firstDayOfMonth(month)
   const last = lastDayOfMonth(month)
-  const allEntries = [...done, ...datedOngoing]
+  const numberedDone = numberRereads(done)
+  const allEntries = [...numberedDone, ...datedOngoing]
   const colors = assignReadingColors(allEntries)
   const entries = allEntries
     .filter((entry) => {
@@ -114,7 +116,7 @@ export function normalizeCalendar(
   undatedOngoing.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
   const year = month.slice(0, 4)
-  const yearBooks = done.filter((entry) => entry.end.slice(0, 4) === year)
+  const yearBooks = numberedDone.filter((entry) => entry.end.slice(0, 4) === year)
 
   return { response: { month, today, entries, undatedOngoing, yearBooks }, stats }
 }

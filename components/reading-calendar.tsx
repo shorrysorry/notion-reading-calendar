@@ -9,10 +9,10 @@ import { renderMonthImage, renderYearImage } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
-  sortYearBooks,
   STACK_LIMIT,
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
+import { sortByCompletion } from '@/lib/calendar/order'
 import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
@@ -224,7 +224,7 @@ export default function ReadingCalendar() {
 
   const layout = useMemo(() => (calendar ? buildMonthLayout(calendar) : null), [calendar])
 
-  const yearBooks = useMemo(() => (calendar ? sortYearBooks(calendar.yearBooks) : []), [calendar])
+  const yearBooks = useMemo(() => (calendar ? sortByCompletion(calendar.yearBooks) : []), [calendar])
 
   const changeView = (next: View) => {
     setView(next)
@@ -310,7 +310,7 @@ export default function ReadingCalendar() {
 
   const isBroken = (entry: DoneEntry) => !entry.coverUrl || brokenCovers.has(entry.id)
   const coverClass = (entry: DoneEntry) => (isBroken(entry) ? `${styles.cover} ${styles.coverText}` : styles.cover)
-  const renderFace = (entry: DoneEntry) => isBroken(entry) ? (
+  const renderCover = (entry: DoneEntry) => isBroken(entry) ? (
     <span>{entry.title}<span className={styles.screenReaderOnly}> · 완독</span></span>
   ) : (
     // eslint-disable-next-line @next/next/no-img-element -- 노션 파일 URL은 1시간 뒤 만료되어 최적화 프록시를 거치지 않는다
@@ -320,6 +320,12 @@ export default function ReadingCalendar() {
       referrerPolicy="no-referrer"
       onError={() => setBrokenCovers((prev) => new Set(prev).add(entry.id))}
     />
+  )
+  const renderFace = (entry: DoneEntry) => (
+    <>
+      {renderCover(entry)}
+      {entry.readNumber ? <small className={styles.rereadBadge}>{entry.readNumber}번째</small> : null}
+    </>
   )
   const loadingOverlay = (
     <div className={styles.loadingOverlay} role="status">
@@ -383,7 +389,7 @@ export default function ReadingCalendar() {
                     <button
                       type="button"
                       className={coverClass(entry)}
-                      aria-label={`${entry.title} · ${month}월 완독, 달력에서 보기`}
+                      aria-label={`${entry.title} · ${month}월 ${entry.readNumber ? `${entry.readNumber}번째 ` : ''}완독, 달력에서 보기`}
                       onClick={() => {
                         changeView('month')
                         go(monthOf(entry.end))

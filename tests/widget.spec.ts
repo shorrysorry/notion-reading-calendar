@@ -117,7 +117,7 @@ test('W02 표지 이미지 로드에 실패하면 책 제목이 표시된다', a
   await page.route('**/fixtures/cover-a.webp', (route) => route.abort())
   await openMonth(page, '2026-09')
   const cover = page.getByRole('list', { name: '2026-09-14 완독 도서' }).getByRole('listitem').first()
-  await expect(cover).toHaveText('가을 편지 · 완독')
+  await expect(cover).toContainText('가을 편지 · 완독')
 })
 
 test('W03 다음 달을 빠르게 두 번 누르면 두 번째 월만 반영된다', async ({ page }) => {
@@ -239,7 +239,7 @@ test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page
   await page.route(coverA, (route) => route.abort())
   await openMonth(page, '2026-09')
   const cover = page.getByRole('list', { name: '2026-09-14 완독 도서' }).getByRole('listitem').first()
-  await expect(cover).toHaveText('가을 편지 · 완독')
+  await expect(cover).toContainText('가을 편지 · 완독')
 
   await page.unroute(coverA)
   await page.getByRole('button', { name: '새로고침' }).click()
@@ -260,6 +260,15 @@ test('토요일은 파란색, 일요일은 빨간색으로 요일과 날짜를 �
     const friday = await page.locator('time[datetime="2026-09-04"]').evaluate((day) => getComputedStyle(day).color)
     expect([saturday, sunday]).not.toContain(friday)
   }
+})
+
+test('다시 읽은 책의 표지에만 몇 번째인지 표시한다', async ({ page }) => {
+  await openMonth(page, '2026-09')
+  await expect(page.getByRole('list', { name: '2026-09-14 완독 도서' }).getByText('2번째')).toBeVisible()
+  await expect(page.getByText('번째')).toHaveCount(1)
+  await page.getByRole('button', { name: '연도별' }).click()
+  await expect(page.getByRole('button', { name: '가을 편지 · 9월 2번째 완독, 달력에서 보기' })).toContainText('2번째')
+  await expect(page.getByText('번째')).toHaveCount(1)
 })
 
 test.describe('연도별 보기', () => {

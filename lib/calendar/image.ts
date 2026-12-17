@@ -142,7 +142,10 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
         const y = contentTop + ((width - layerWidth) * 1.5) / 2
         drawCover(brush, x, y, layerWidth, stack[depth], stack.length > 1)
       }
-      if (dayCovers.length >= STACK_LIMIT) drawCount(brush, `+${dayCovers.length - 1}`, frontRight - 6, contentTop + width * 1.5 - 6)
+      if (dayCovers.length >= STACK_LIMIT) {
+        const text = `+${dayCovers.length - 1}`
+        drawPill(brush, text, frontRight - 6 - pillWidth(brush, text, 34), contentTop + width * 1.5 - 40, 34)
+      }
     })
     ctx.textBaseline = 'alphabetic'
   })
@@ -193,20 +196,31 @@ export function fitYearGrid(count: number): { columns: number; width: number } {
   return best
 }
 
-/** 오른쪽 아래 모서리를 기준으로 나머지 권수를 그린다 */
-function drawCount({ ctx, font }: Brush, text: string, right: number, bottom: number) {
-  ctx.font = font(22, 700)
+/** 왼쪽 위를 기준으로 알약 모양 표시를 그린다 */
+function drawPill({ ctx, font }: Pick<Brush, 'ctx' | 'font'>, text: string, left: number, top: number, height: number) {
+  const width = pillWidth({ ctx, font }, text, height)
+  ctx.save()
+  ctx.font = font(height * 0.65, 700)
   ctx.textAlign = 'center'
-  const width = ctx.measureText(text).width + 20
+  ctx.textBaseline = 'middle'
   ctx.fillStyle = '#2b2b2b'
   ctx.strokeStyle = '#ffffff'
   ctx.lineWidth = 3
   ctx.beginPath()
-  ctx.roundRect(right - width, bottom - 34, width, 34, 17)
+  ctx.roundRect(left, top, width, height, height / 2)
   ctx.stroke()
   ctx.fill()
   ctx.fillStyle = '#ffffff'
-  ctx.fillText(text, right - width / 2, bottom - 16)
+  ctx.fillText(text, left + width / 2, top + height / 2 + 1)
+  ctx.restore()
+}
+
+function pillWidth({ ctx, font }: Pick<Brush, 'ctx' | 'font'>, text: string, height: number): number {
+  ctx.save()
+  ctx.font = font(height * 0.65, 700)
+  const { width } = ctx.measureText(text)
+  ctx.restore()
+  return width + height * 0.6
 }
 
 function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, width: number, entry: DoneEntry, outlined: boolean) {
@@ -249,6 +263,10 @@ function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, wi
     })
   }
   ctx.restore()
+  if (entry.readNumber) {
+    const size = Math.min(36, Math.max(26, width * 0.16))
+    drawPill({ ctx, font }, `${entry.readNumber}번째`, x + 6, y + 6, size)
+  }
 }
 
 /** 불러오지 못한 표지는 빼고 돌려준다. 그 자리에는 책 제목을 그린다. */

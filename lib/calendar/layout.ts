@@ -8,6 +8,7 @@ import {
 } from './date'
 import { PALETTE, colorHash } from './colors'
 import { barRange } from './normalize'
+import { compareCompletionOrder } from './order'
 import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from './types'
 
 /** 같은 날 완독한 표지를 겹쳐 보여 주는 최대 장수 */
@@ -52,19 +53,6 @@ export function weekStarts(month: Month): LocalDate[] {
     starts.push(weekStart)
   }
   return starts
-}
-
-const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-
-export function compareCompletionOrder(a: DoneEntry, b: DoneEntry): number {
-  const aOrder = a.completionOrder ?? a.createdAt ?? Number.MAX_SAFE_INTEGER
-  const bOrder = b.completionOrder ?? b.createdAt ?? Number.MAX_SAFE_INTEGER
-  return aOrder - bOrder || byId(a, b)
-}
-
-/** 한 해에 완독한 책을 완독일, 등록 순으로 정렬한다 */
-export function sortYearBooks(books: DoneEntry[]): DoneEntry[] {
-  return [...books].sort((a, b) => (a.end < b.end ? -1 : a.end > b.end ? 1 : compareCompletionOrder(a, b)))
 }
 
 export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {

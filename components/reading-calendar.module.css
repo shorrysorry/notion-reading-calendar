@@ -208,6 +208,7 @@
 }
 
 .cover {
+  position: relative;
   width: min(86%, var(--cover-width));
   aspect-ratio: 2 / 3;
   padding: 0;
@@ -240,6 +241,29 @@
   box-shadow: 0 0 0 1px var(--background);
   transform: translateX(calc(var(--depth) * var(--peek))) scale(calc(1 - 0.05 * var(--depth)));
   transform-origin: right center;
+}
+
+.rereadBadge {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  padding: 0 4px;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px #ffffff;
+  background: #2b2b2b;
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.yearBooks .rereadBadge,
+.dialogBooks .rereadBadge {
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  font-size: 0.65rem;
+  line-height: 16px;
 }
 
 .stackCount {

@@ -23,6 +23,8 @@ export type DoneEntry = EntryBase & {
   end: LocalDate
   createdAt?: number
   completionOrder?: number
+  /** 같은 책을 몇 번째로 완독했는지. 재독(2 이상)일 때만 있다 */
+  readNumber?: number
 }
 export type OngoingEntry = EntryBase & { status: 'ongoing'; start: LocalDate | null; end: null }
 export type Entry = DoneEntry | OngoingEntry

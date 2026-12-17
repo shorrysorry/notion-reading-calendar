@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createHmac } from 'node:crypto'
-import { compareCompletionOrder } from './layout'
+import { compareCompletionOrder } from './order'
 import type { CalendarResponse, DoneEntry, Entry } from './types'
 
 export type PublicCalendarScope = {
@@ -48,7 +48,8 @@ export function publicCalendarEntries(entries: Entry[], scope: PublicCalendarSco
       start: entry.start,
     }
     return entry.status === 'done'
-      ? { ...visible, status: 'done', end: entry.end, completionOrder: completionOrder.get(entry.id) }
+      ? { ...visible, status: 'done', end: entry.end, completionOrder: completionOrder.get(entry.id),
+          ...(entry.readNumber === undefined ? {} : { readNumber: entry.readNumber }) }
       : { ...visible, status: 'ongoing', end: null }
   }
 
