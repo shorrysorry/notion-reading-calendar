@@ -10,6 +10,9 @@ import { PALETTE, colorHash } from './colors'
 import { barRange } from './normalize'
 import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from './types'
 
+/** 같은 날 완독한 표지를 겹쳐 보여 주는 최대 장수 */
+export const STACK_LIMIT = 3
+
 export type BarSegment = {
   entryId: string
   bookId: string
@@ -31,7 +34,7 @@ export type WeekLayout = {
 export type MonthLayout = {
   month: Month
   weeks: WeekLayout[]
-  /** 완독일별 표지 목록 (등록 순으로 최대 두 권) */
+  /** 완독일별 표지 목록 (등록 순). 화면에는 STACK_LIMIT장까지 겹쳐 쌓는다 */
   coversByDate: Map<LocalDate, DoneEntry[]>
 }
 
@@ -100,9 +103,7 @@ export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {
     list.push(entry)
     coversByDate.set(entry.end, list)
   }
-  for (const [date, list] of coversByDate) {
-    coversByDate.set(date, list.sort(compareCompletionOrder).slice(0, 2))
-  }
+  for (const list of coversByDate.values()) list.sort(compareCompletionOrder)
 
   return { month, weeks, coversByDate }
 }

@@ -2,17 +2,18 @@
 
 // 월간 독서 달력 (docs/plan.md §7, §8)
 import { useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
 import { renderMonthImage } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
+  STACK_LIMIT,
   type MonthLayout,
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
-import type { CalendarResponse, DoneEntry, Entry, Month } from '@/lib/calendar/types'
+import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from '@/lib/calendar/types'
 import styles from './reading-calendar.module.css'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -27,6 +28,11 @@ type LoadError = { month: Month | null }
 function monthLabel(month: Month): string {
   const [y, m] = month.split('-').map(Number)
   return `${y}년 ${m}월`
+}
+
+function dayLabel(date: LocalDate): string {
+  const [, m, d] = date.split('-').map(Number)
+  return `${m}월 ${d}일`
 }
 
 const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
@@ -105,6 +111,38 @@ function ThemeToggle() {
   )
 }
 
+/** 하루에 여러 권을 완독한 날의 책을 모두 펼쳐 보여 준다. Escape와 포커스 복귀는 dialog가 처리한다. */
+function DayBooksDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      aria-labelledby="day-books-title"
+      onClose={onClose}
+      onClick={(event) => {
+        // 안쪽 내용이 dialog를 꽉 채우므로 대상이 dialog면 바깥을 누른 것이다
+        if (event.target === event.currentTarget) event.currentTarget.close()
+      }}
+    >
+      <div className={styles.dialogBody}>
+        <div className={styles.dialogHeader}>
+          <h3 id="day-books-title">{title}</h3>
+          <button type="button" className={styles.navButton} aria-label="닫기" onClick={() => ref.current?.close()}>
+            ✕
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
 export default function ReadingCalendar() {
   const searchParams = useSearchParams()
   const monthParam = searchParams.get('month')
@@ -116,6 +154,7 @@ export default function ReadingCalendar() {
   const [loadError, setLoadError] = useState<LoadError | null>(null)
   const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set())
   const [isNarrow, setIsNarrow] = useState(false)
+  const [openDate, setOpenDate] = useState<LocalDate | null>(null)
   const [imageState, setImageState] = useState<'idle' | 'saving' | 'failed'>('idle')
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -243,24 +282,20 @@ export default function ReadingCalendar() {
   const refreshing = pendingMonth === calendar.month
   const fetchedTime = calendar.fetchedAt ? Date.parse(calendar.fetchedAt) : NaN
 
-  const renderCover = (entry: DoneEntry) => {
-    const broken = !entry.coverUrl || brokenCovers.has(entry.id)
-    return (
-      <li key={entry.id} className={broken ? `${styles.cover} ${styles.coverText}` : styles.cover}>
-        {broken ? (
-          <span>{entry.title}<span className={styles.screenReaderOnly}> · 완독</span></span>
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- 노션 파일 URL은 1시간 뒤 만료되어 최적화 프록시를 거치지 않는다
-          <img
-            src={entry.coverUrl ?? undefined}
-            alt={`${entry.title} · 완독`}
-            referrerPolicy="no-referrer"
-            onError={() => setBrokenCovers((prev) => new Set(prev).add(entry.id))}
-          />
-        )}
-      </li>
-    )
-  }
+  const isBroken = (entry: DoneEntry) => !entry.coverUrl || brokenCovers.has(entry.id)
+  const coverClass = (entry: DoneEntry) => (isBroken(entry) ? `${styles.cover} ${styles.coverText}` : styles.cover)
+  const renderFace = (entry: DoneEntry) => isBroken(entry) ? (
+    <span>{entry.title}<span className={styles.screenReaderOnly}> · 완독</span></span>
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element -- 노션 파일 URL은 1시간 뒤 만료되어 최적화 프록시를 거치지 않는다
+    <img
+      src={entry.coverUrl ?? undefined}
+      alt={`${entry.title} · 완독`}
+      referrerPolicy="no-referrer"
+      onError={() => setBrokenCovers((prev) => new Set(prev).add(entry.id))}
+    />
+  )
+  const openBooks = openDate ? layout.coversByDate.get(openDate) : undefined
 
   return (
     <div className={isNarrow ? `${styles.root} ${styles.narrow}` : styles.root} ref={rootRef}>
@@ -348,6 +383,32 @@ export default function ReadingCalendar() {
                   if (!date) return null
                   const covers = layout.coversByDate.get(date)
                   if (!covers) return null
+                  if (covers.length > 1) {
+                    const stack = covers.slice(0, STACK_LIMIT)
+                    return (
+                      <div key={date} className={styles.coverCell} style={{ gridColumn: col + 1, gridRow: '2 / -1' }}>
+                        <button
+                          type="button"
+                          className={styles.stack}
+                          style={{ '--behind': stack.length - 1 } as CSSProperties}
+                          aria-label={`${dayLabel(date)} 완독 도서 ${covers.length}권 펼쳐 보기`}
+                          aria-haspopup="dialog"
+                          onClick={() => setOpenDate(date)}
+                        >
+                          {stack.map((entry, depth) => (
+                            <span
+                              key={entry.id}
+                              className={`${coverClass(entry)} ${styles.stackLayer}`}
+                              style={{ '--depth': depth, zIndex: STACK_LIMIT - depth } as CSSProperties}
+                            >
+                              {renderFace(entry)}
+                            </span>
+                          ))}
+                          {covers.length >= STACK_LIMIT ? <span className={styles.stackCount}>+{covers.length - 1}</span> : null}
+                        </button>
+                      </div>
+                    )
+                  }
                   return (
                     <ul
                       key={date}
@@ -356,7 +417,9 @@ export default function ReadingCalendar() {
                       aria-label={`${date} 완독 도서`}
                       style={{ gridColumn: col + 1, gridRow: '2 / -1' }}
                     >
-                      {covers.map(renderCover)}
+                      {covers.map((entry) => (
+                        <li key={entry.id} className={coverClass(entry)}>{renderFace(entry)}</li>
+                      ))}
                     </ul>
                   )
                 })}
@@ -365,6 +428,19 @@ export default function ReadingCalendar() {
           )
         })}
       </div>
+
+      {openDate && openBooks ? (
+        <DayBooksDialog title={`${dayLabel(openDate)} 완독 · ${openBooks.length}권`} onClose={() => setOpenDate(null)}>
+          <ul className={styles.dialogBooks} role="list">
+            {openBooks.map((entry) => (
+              <li key={entry.id}>
+                <div className={coverClass(entry)}>{renderFace(entry)}</div>
+                <p aria-hidden="true">{entry.title}</p>
+              </li>
+            ))}
+          </ul>
+        </DayBooksDialog>
+      ) : null}
 
       {calendar.undatedOngoing.length > 0 ? (
         <section className={styles.undated} aria-label="시작일 미기록">

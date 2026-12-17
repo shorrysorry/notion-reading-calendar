@@ -63,7 +63,7 @@ test('데이터를 가져온 시각을 한국 시간으로 표시한다', async 
 
 test.describe('W01 너비별 완독 표지와 기간 막대', () => {
   for (const width of [320, 500, 768]) {
-    test(`${width}px에서 완독 표지가 최대 두 권 보이고 가로 스크롤이 없다`, async ({ page }) => {
+    test(`${width}px에서 완독 표지를 겹쳐 쌓고 가로 스크롤이 없다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await openMonth(page, '2026-09')
       await expectNoHorizontalScroll(page)
@@ -72,12 +72,12 @@ test.describe('W01 너비별 완독 표지와 기간 막대', () => {
       )
       expect(weekHeights.length).toBeGreaterThan(1)
       expect(new Set(weekHeights).size).toBe(1)
-      const covers = page.getByRole('list', { name: '2026-09-10 완독 도서' })
-      const items = covers.getByRole('listitem')
-      await expect(items).toHaveCount(2)
-      const first = await items.nth(0).boundingBox()
-      const second = await items.nth(1).boundingBox()
-      expect(first!.x).toBeGreaterThanOrEqual(second!.x + second!.width + 3)
+      const stack = page.getByRole('button', { name: '9월 10일 완독 도서 3권 펼쳐 보기' })
+      await expect(stack).toContainText('+2')
+      // 여러 권이어도 앞 표지는 한 권인 날과 비슷한 크기다
+      const front = (await stack.boundingBox())!.width
+      const single = (await page.getByRole('list', { name: '2026-09-14 완독 도서' }).getByRole('listitem').boundingBox())!.width
+      expect(front).toBeGreaterThanOrEqual(single * 0.85)
     })
   }
 
@@ -91,10 +91,32 @@ test.describe('W01 너비별 완독 표지와 기간 막대', () => {
   })
 })
 
+test('여러 권인 날을 누르면 모든 책이 펼쳐지고 닫으면 포커스가 돌아온다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openMonth(page, '2026-09')
+  const stack = page.getByRole('button', { name: '9월 10일 완독 도서 3권 펼쳐 보기' })
+  const dialog = page.getByRole('dialog', { name: '9월 10일 완독 · 3권' })
+  await stack.click()
+  await expect(dialog.getByRole('listitem')).toHaveCount(3)
+  await expectNoHorizontalScroll(page)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(stack).toBeFocused()
+
+  await stack.click()
+  await dialog.getByRole('button', { name: '닫기' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await stack.click()
+  await page.mouse.click(2, 2)
+  await expect(dialog).toHaveCount(0)
+})
+
 test('W02 표지 이미지 로드에 실패하면 책 제목이 표시된다', async ({ page }) => {
   await page.route('**/fixtures/cover-a.webp', (route) => route.abort())
   await openMonth(page, '2026-09')
-  const cover = page.getByRole('list', { name: '2026-09-10 완독 도서' }).getByRole('listitem').first()
+  const cover = page.getByRole('list', { name: '2026-09-14 완독 도서' }).getByRole('listitem').first()
   await expect(cover).toHaveText('가을 편지 · 완독')
 })
 
@@ -216,7 +238,7 @@ test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page
   const coverA = '**/fixtures/cover-a.webp'
   await page.route(coverA, (route) => route.abort())
   await openMonth(page, '2026-09')
-  const cover = page.getByRole('list', { name: '2026-09-10 완독 도서' }).getByRole('listitem').first()
+  const cover = page.getByRole('list', { name: '2026-09-14 완독 도서' }).getByRole('listitem').first()
   await expect(cover).toHaveText('가을 편지 · 완독')
 
   await page.unroute(coverA)

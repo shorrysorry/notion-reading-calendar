@@ -95,13 +95,13 @@ describe('U03 월 경계에서 막대 자르기', () => {
   })
 })
 
-describe('U04 여러 도서 관계, 재독, 완독 표지 최대 두 권', () => {
-  it('c와 d가 각각 9/10, a는 9/10과 9/14, 9/10에는 먼저 등록한 두 권을 표시', () => {
+describe('U04 여러 도서 관계, 재독, 같은 날 완독 표지', () => {
+  it('c와 d가 각각 9/10, a는 9/10과 9/14, 9/10에는 먼저 등록한 순으로 모두 담는다', () => {
     const entries = DEMO_ENTRIES.map((entry) =>
       entry.id === 'done:r3:d' ? { ...entry, createdAt: 1 } : entry,
     )
     const { layout } = layoutFor('2026-09', entries)
-    expect(coverIds(layout, '2026-09-10')).toEqual(['done:r3:d', 'done:r1:a'])
+    expect(coverIds(layout, '2026-09-10')).toEqual(['done:r3:d', 'done:r1:a', 'done:r3:c'])
     expect(coverIds(layout, '2026-09-14')).toEqual(['done:r6:a'])
   })
 

@@ -1,7 +1,7 @@
 // 월간 달력을 인스타그램 피드 크기(4:5) PNG로 그린다.
 // 화면을 캡처하지 않고 같은 MonthLayout으로 다시 그려 세로 비율에 맞춘다.
 import { PALETTE } from './colors'
-import type { MonthLayout } from './layout'
+import { STACK_LIMIT, type MonthLayout } from './layout'
 import type { DoneEntry } from './types'
 
 export const IMAGE_WIDTH = 1080
@@ -17,7 +17,8 @@ const COLUMN = (IMAGE_WIDTH - MARGIN * 2) / 7
 const DAY_HEIGHT = 40
 const BAR_HEIGHT = 28
 const BAR_STEP = 33
-const COVER_GAP = 6
+/** 겹쳐 쌓은 뒤 표지가 앞 표지 밖으로 나오는 폭 */
+const STACK_PEEK = { two: 22, more: 15 }
 
 type ImageLabels = { title: string; weekdays: string[] }
 
@@ -35,7 +36,7 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
   const { fontFamily } = getComputedStyle(document.body)
   const font = (size: number, weight: number) => `${weight} ${size}px ${fontFamily}`
 
-  const entries = [...layout.coversByDate.values()].flat()
+  const entries = [...layout.coversByDate.values()].flatMap((list) => list.slice(0, STACK_LIMIT))
   const [covers] = await Promise.all([
     loadCovers(entries),
     document.fonts.load(font(24, 500), labels.title),
@@ -91,13 +92,19 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
     week.days.forEach((date, col) => {
       const dayCovers = date ? layout.coversByDate.get(date) : undefined
       if (!dayCovers) return
-      const available = (COLUMN - 8 - COVER_GAP * (dayCovers.length - 1)) / dayCovers.length
-      const width = Math.min(available, contentHeight / 1.5)
-      // 화면과 같이 첫 책을 오른쪽에 둔다
-      dayCovers.forEach((entry, index) => {
-        const x = MARGIN + COLUMN * (col + 1) - 2 - width * (index + 1) - COVER_GAP * index
-        drawCover(x, contentTop, width, entry)
-      })
+      const stack = dayCovers.slice(0, STACK_LIMIT)
+      const step = stack.length > 2 ? STACK_PEEK.more : STACK_PEEK.two
+      const peek = step * (stack.length - 1)
+      const width = Math.min(COLUMN - 4 - peek, contentHeight / 1.5)
+      const frontRight = MARGIN + COLUMN * (col + 1) - 2 - peek
+      // 뒤 표지부터 그려 먼저 등록한 책이 맨 앞에 온다
+      for (let depth = stack.length - 1; depth >= 0; depth--) {
+        const layerWidth = width * (1 - 0.05 * depth)
+        const x = frontRight + step * depth - layerWidth
+        const y = contentTop + ((width - layerWidth) * 1.5) / 2
+        drawCover(x, y, layerWidth, stack[depth], stack.length > 1)
+      }
+      if (dayCovers.length >= STACK_LIMIT) drawCount(`+${dayCovers.length - 1}`, frontRight - 6, contentTop + width * 1.5 - 6)
     })
     ctx.textBaseline = 'alphabetic'
   })
@@ -111,9 +118,33 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the image'))), 'image/png')
   })
 
-  function drawCover(x: number, y: number, width: number, entry: DoneEntry) {
+  /** 오른쪽 아래 모서리를 기준으로 나머지 권수를 그린다 */
+  function drawCount(text: string, right: number, bottom: number) {
+    if (!ctx) return
+    ctx.font = font(22, 700)
+    ctx.textAlign = 'center'
+    const width = ctx.measureText(text).width + 20
+    ctx.fillStyle = '#2b2b2b'
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.roundRect(right - width, bottom - 34, width, 34, 17)
+    ctx.stroke()
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText(text, right - width / 2, bottom - 16)
+  }
+
+  function drawCover(x: number, y: number, width: number, entry: DoneEntry, outlined: boolean) {
     if (!ctx) return
     const height = width * 1.5
+    if (outlined) {
+      // 겹친 표지끼리 구분되게 배경색 테두리를 두른다
+      ctx.fillStyle = color('background')
+      ctx.beginPath()
+      ctx.roundRect(x - 2, y - 2, width + 4, height + 4, 8)
+      ctx.fill()
+    }
     const cover = covers.get(entry.id)
     ctx.save()
     ctx.beginPath()
