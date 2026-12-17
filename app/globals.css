@@ -8,6 +8,8 @@
   --saturday: #2f6bd8;
   --sunday: #d13438;
   --surface: #f7f7f5;
+  /* 배경과 비슷한 색의 표지도 윤곽이 보이게 한다 */
+  --cover-edge: rgb(128 128 128 / 40%);
 
   --dark-background: #191919;
   --dark-foreground: #e6e6e6;

@@ -232,6 +232,10 @@ function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, wi
     const h = cover.height * scale
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(cover, x + (width - w) / 2, y + (height - h) / 2, w, h)
+    // 바깥 절반은 clip에 잘려 2px로 보인다
+    ctx.strokeStyle = color('cover-edge')
+    ctx.lineWidth = 4
+    ctx.stroke()
   } else {
     ctx.strokeStyle = color('line')
     ctx.lineWidth = 4
