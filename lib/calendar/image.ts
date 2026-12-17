@@ -36,8 +36,8 @@ type Brush = {
   covers: Map<string, ImageBitmap>
 }
 
-/** 배경과 제목까지 그린 캔버스를 준비한다 */
-async function createBrush(title: string, entries: DoneEntry[]): Promise<Brush> {
+/** 배경, 제목, 완독 권수까지 그린 캔버스를 준비한다. 권수가 0이면 쓰지 않는다 */
+async function createBrush(title: string, count: number, entries: DoneEntry[]): Promise<Brush> {
   const canvas = document.createElement('canvas')
   canvas.width = IMAGE_WIDTH
   canvas.height = IMAGE_HEIGHT
@@ -61,6 +61,14 @@ async function createBrush(title: string, entries: DoneEntry[]): Promise<Brush> 
   ctx.font = font(52, 700)
   ctx.fillText(title, MARGIN, TITLE_BASELINE)
 
+  if (count > 0) {
+    ctx.fillStyle = color('muted')
+    ctx.font = font(32, 600)
+    ctx.textAlign = 'right'
+    ctx.fillText(`${count}권 완독`, IMAGE_WIDTH - MARGIN, TITLE_BASELINE)
+    ctx.textAlign = 'left'
+  }
+
   return { ctx, color, font, covers }
 }
 
@@ -72,8 +80,9 @@ function toPng({ ctx, covers }: Brush): Promise<Blob> {
 }
 
 export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels): Promise<Blob> {
-  const entries = [...layout.coversByDate.values()].flatMap((list) => list.slice(0, STACK_LIMIT))
-  const brush = await createBrush(labels.title, entries)
+  const days = [...layout.coversByDate.values()]
+  const count = days.reduce((sum, list) => sum + list.length, 0)
+  const brush = await createBrush(labels.title, count, days.flatMap((list) => list.slice(0, STACK_LIMIT)))
   const { ctx, color, font } = brush
   /** 일요일 0 ~ 토요일 6 */
   const dayColor = (col: number) => color(col === 0 ? 'sunday' : col === 6 ? 'saturday' : 'muted')
@@ -146,7 +155,7 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
 
 /** 한 해에 완독한 책의 표지를 가능한 한 크게 채워 그린다 */
 export async function renderYearImage(books: DoneEntry[], title: string): Promise<Blob> {
-  const brush = await createBrush(title, books)
+  const brush = await createBrush(title, books.length, books)
   const { ctx, color, font } = brush
   const { columns, width } = fitYearGrid(books.length)
   const cellHeight = width * 1.5 + YEAR_CAPTION

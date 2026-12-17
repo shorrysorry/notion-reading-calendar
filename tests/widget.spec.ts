@@ -312,6 +312,28 @@ test.describe('인스타그램용 이미지 저장', () => {
     }
   })
 
+  test('이미지에 완독 권수를 쓰고, 완독한 책이 없는 달에는 쓰지 않는다', async ({ page }) => {
+    await page.addInitScript(() => {
+      const drawn: string[] = []
+      Object.assign(window, { drawn })
+      const original = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+        drawn.push(text)
+        original.call(this, text, ...rest)
+      }
+    })
+    const counts = () => page.evaluate(() => (window as unknown as { drawn: string[] }).drawn.filter((text) => text.endsWith('권 완독')))
+    for (const [query, expected] of [
+      ['month=2026-09', ['5권 완독']],
+      ['month=2026-11', []],
+      ['month=2026-09&view=year', ['5권 완독']],
+    ] as const) {
+      await page.goto(`/widget?${query}`)
+      await saveImage(page)
+      expect(await counts()).toEqual(expected)
+    }
+  })
+
   test('연도별 보기에서는 한 해의 표지를 저장하고, 책이 없는 해는 저장할 수 없다', async ({ page }) => {
     await page.goto('/widget?month=2026-09&view=year')
     const { name, png } = await saveImage(page)
