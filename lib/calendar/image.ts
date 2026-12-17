@@ -1,5 +1,5 @@
-// 월간 달력을 인스타그램 피드 크기(4:5) PNG로 그린다.
-// 화면을 캡처하지 않고 같은 MonthLayout으로 다시 그려 세로 비율에 맞춘다.
+// 월간 달력과 연도별 표지 모음을 인스타그램 피드 크기(4:5) PNG로 그린다.
+// 화면을 캡처하지 않고 같은 데이터로 다시 그려 세로 비율에 맞춘다.
 import { PALETTE } from './colors'
 import { STACK_LIMIT, type MonthLayout } from './layout'
 import type { DoneEntry } from './types'
@@ -20,9 +20,24 @@ const BAR_STEP = 33
 /** 겹쳐 쌓은 뒤 표지가 앞 표지 밖으로 나오는 폭 */
 const STACK_PEEK = { two: 22, more: 15 }
 
+const YEAR_TOP = 120
+const YEAR_HEIGHT = IMAGE_HEIGHT - MARGIN - YEAR_TOP
+const YEAR_GAP = 20
+const YEAR_CAPTION = 36
+/** 한두 권뿐인 해에 표지가 지나치게 커지지 않게 한다 */
+const YEAR_MAX_COVER = 480
+
 type ImageLabels = { title: string; weekdays: string[] }
 
-export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels): Promise<Blob> {
+type Brush = {
+  ctx: CanvasRenderingContext2D
+  color: (name: string) => string
+  font: (size: number, weight: number) => string
+  covers: Map<string, ImageBitmap>
+}
+
+/** 배경과 제목까지 그린 캔버스를 준비한다 */
+async function createBrush(title: string, entries: DoneEntry[]): Promise<Brush> {
   const canvas = document.createElement('canvas')
   canvas.width = IMAGE_WIDTH
   canvas.height = IMAGE_HEIGHT
@@ -31,15 +46,12 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
 
   const theme = getComputedStyle(document.documentElement)
   const color = (name: string) => theme.getPropertyValue(`--${name}`).trim()
-  /** 일요일 0 ~ 토요일 6 */
-  const dayColor = (col: number) => color(col === 0 ? 'sunday' : col === 6 ? 'saturday' : 'muted')
   const { fontFamily } = getComputedStyle(document.body)
   const font = (size: number, weight: number) => `${weight} ${size}px ${fontFamily}`
 
-  const entries = [...layout.coversByDate.values()].flatMap((list) => list.slice(0, STACK_LIMIT))
   const [covers] = await Promise.all([
     loadCovers(entries),
-    document.fonts.load(font(24, 500), labels.title),
+    document.fonts.load(font(24, 500), title),
   ])
 
   ctx.fillStyle = color('background')
@@ -47,7 +59,24 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
 
   ctx.fillStyle = color('foreground')
   ctx.font = font(52, 700)
-  ctx.fillText(labels.title, MARGIN, TITLE_BASELINE)
+  ctx.fillText(title, MARGIN, TITLE_BASELINE)
+
+  return { ctx, color, font, covers }
+}
+
+function toPng({ ctx, covers }: Brush): Promise<Blob> {
+  covers.forEach((cover) => cover.close())
+  return new Promise((resolve, reject) => {
+    ctx.canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the image'))), 'image/png')
+  })
+}
+
+export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels): Promise<Blob> {
+  const entries = [...layout.coversByDate.values()].flatMap((list) => list.slice(0, STACK_LIMIT))
+  const brush = await createBrush(labels.title, entries)
+  const { ctx, color, font } = brush
+  /** 일요일 0 ~ 토요일 6 */
+  const dayColor = (col: number) => color(col === 0 ? 'sunday' : col === 6 ? 'saturday' : 'muted')
 
   ctx.font = font(24, 500)
   ctx.textAlign = 'center'
@@ -102,9 +131,9 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
         const layerWidth = width * (1 - 0.05 * depth)
         const x = frontRight + step * depth - layerWidth
         const y = contentTop + ((width - layerWidth) * 1.5) / 2
-        drawCover(x, y, layerWidth, stack[depth], stack.length > 1)
+        drawCover(brush, x, y, layerWidth, stack[depth], stack.length > 1)
       }
-      if (dayCovers.length >= STACK_LIMIT) drawCount(`+${dayCovers.length - 1}`, frontRight - 6, contentTop + width * 1.5 - 6)
+      if (dayCovers.length >= STACK_LIMIT) drawCount(brush, `+${dayCovers.length - 1}`, frontRight - 6, contentTop + width * 1.5 - 6)
     })
     ctx.textBaseline = 'alphabetic'
   })
@@ -112,67 +141,101 @@ export async function renderMonthImage(layout: MonthLayout, labels: ImageLabels)
   ctx.fillStyle = color('line')
   ctx.fillRect(MARGIN, GRID_BOTTOM, IMAGE_WIDTH - MARGIN * 2, 2)
 
-  covers.forEach((cover) => cover.close())
+  return toPng(brush)
+}
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the image'))), 'image/png')
+/** 한 해에 완독한 책의 표지를 가능한 한 크게 채워 그린다 */
+export async function renderYearImage(books: DoneEntry[], title: string): Promise<Blob> {
+  const brush = await createBrush(title, books)
+  const { ctx, color, font } = brush
+  const { columns, width } = fitYearGrid(books.length)
+  const cellHeight = width * 1.5 + YEAR_CAPTION
+  const rows = Math.ceil(books.length / columns)
+  const top = YEAR_TOP + (YEAR_HEIGHT - rows * cellHeight - (rows - 1) * YEAR_GAP) / 2
+
+  books.forEach((entry, i) => {
+    const row = Math.floor(i / columns)
+    const inRow = Math.min(columns, books.length - row * columns)
+    const left = (IMAGE_WIDTH - inRow * width - (inRow - 1) * YEAR_GAP) / 2
+    const x = left + (i % columns) * (width + YEAR_GAP)
+    const y = top + row * (cellHeight + YEAR_GAP)
+    ctx.textBaseline = 'middle'
+    drawCover(brush, x, y, width, entry, false)
+    ctx.textBaseline = 'alphabetic'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = color('muted')
+    ctx.font = font(22, 500)
+    ctx.fillText(`${Number(entry.end.slice(5, 7))}월`, x + width / 2, y + width * 1.5 + 28)
   })
 
-  /** 오른쪽 아래 모서리를 기준으로 나머지 권수를 그린다 */
-  function drawCount(text: string, right: number, bottom: number) {
-    if (!ctx) return
-    ctx.font = font(22, 700)
-    ctx.textAlign = 'center'
-    const width = ctx.measureText(text).width + 20
-    ctx.fillStyle = '#2b2b2b'
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.roundRect(right - width, bottom - 34, width, 34, 17)
-    ctx.stroke()
-    ctx.fill()
-    ctx.fillStyle = '#ffffff'
-    ctx.fillText(text, right - width / 2, bottom - 16)
-  }
+  return toPng(brush)
+}
 
-  function drawCover(x: number, y: number, width: number, entry: DoneEntry, outlined: boolean) {
-    if (!ctx) return
-    const height = width * 1.5
-    if (outlined) {
-      // 겹친 표지끼리 구분되게 배경색 테두리를 두른다
-      ctx.fillStyle = color('background')
-      ctx.beginPath()
-      ctx.roundRect(x - 2, y - 2, width + 4, height + 4, 8)
-      ctx.fill()
-    }
-    const cover = covers.get(entry.id)
-    ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(x, y, width, height, 6)
-    ctx.fillStyle = color('surface')
-    ctx.fill()
-    ctx.clip()
-    if (cover) {
-      // object-fit: cover
-      const scale = Math.max(width / cover.width, height / cover.height)
-      const w = cover.width * scale
-      const h = cover.height * scale
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(cover, x + (width - w) / 2, y + (height - h) / 2, w, h)
-    } else {
-      ctx.strokeStyle = color('line')
-      ctx.lineWidth = 4
-      ctx.stroke()
-      ctx.fillStyle = color('foreground')
-      ctx.font = font(16, 500)
-      ctx.textAlign = 'center'
-      const lines = wrap(ctx, entry.title, width - 12, 4)
-      lines.forEach((line, i) => {
-        ctx.fillText(line, x + width / 2, y + height / 2 + (i - (lines.length - 1) / 2) * 20)
-      })
-    }
-    ctx.restore()
+/** 표지가 가장 커지는 열 수와 표지 너비 */
+export function fitYearGrid(count: number): { columns: number; width: number } {
+  let best = { columns: 1, width: 0 }
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns)
+    const byWidth = (IMAGE_WIDTH - MARGIN * 2 - YEAR_GAP * (columns - 1)) / columns
+    const byHeight = ((YEAR_HEIGHT - YEAR_GAP * (rows - 1)) / rows - YEAR_CAPTION) / 1.5
+    const width = Math.min(byWidth, byHeight, YEAR_MAX_COVER)
+    if (width > best.width) best = { columns, width }
   }
+  return best
+}
+
+/** 오른쪽 아래 모서리를 기준으로 나머지 권수를 그린다 */
+function drawCount({ ctx, font }: Brush, text: string, right: number, bottom: number) {
+  ctx.font = font(22, 700)
+  ctx.textAlign = 'center'
+  const width = ctx.measureText(text).width + 20
+  ctx.fillStyle = '#2b2b2b'
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.roundRect(right - width, bottom - 34, width, 34, 17)
+  ctx.stroke()
+  ctx.fill()
+  ctx.fillStyle = '#ffffff'
+  ctx.fillText(text, right - width / 2, bottom - 16)
+}
+
+function drawCover({ ctx, color, font, covers }: Brush, x: number, y: number, width: number, entry: DoneEntry, outlined: boolean) {
+  const height = width * 1.5
+  if (outlined) {
+    // 겹친 표지끼리 구분되게 배경색 테두리를 두른다
+    ctx.fillStyle = color('background')
+    ctx.beginPath()
+    ctx.roundRect(x - 2, y - 2, width + 4, height + 4, 8)
+    ctx.fill()
+  }
+  const cover = covers.get(entry.id)
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(x, y, width, height, 6)
+  ctx.fillStyle = color('surface')
+  ctx.fill()
+  ctx.clip()
+  if (cover) {
+    // object-fit: cover
+    const scale = Math.max(width / cover.width, height / cover.height)
+    const w = cover.width * scale
+    const h = cover.height * scale
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(cover, x + (width - w) / 2, y + (height - h) / 2, w, h)
+  } else {
+    ctx.strokeStyle = color('line')
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.fillStyle = color('foreground')
+    ctx.font = font(16, 500)
+    ctx.textAlign = 'center'
+    const lines = wrap(ctx, entry.title, width - 12, 4)
+    lines.forEach((line, i) => {
+      ctx.fillText(line, x + width / 2, y + height / 2 + (i - (lines.length - 1) / 2) * 20)
+    })
+  }
+  ctx.restore()
 }
 
 /** 불러오지 못한 표지는 빼고 돌려준다. 그 자리에는 책 제목을 그린다. */

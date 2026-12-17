@@ -312,6 +312,25 @@ test.describe('인스타그램용 이미지 저장', () => {
     }
   })
 
+  test('연도별 보기에서는 한 해의 표지를 저장하고, 책이 없는 해는 저장할 수 없다', async ({ page }) => {
+    await page.goto('/widget?month=2026-09&view=year')
+    const { name, png } = await saveImage(page)
+    expect(name).toBe('reading-calendar-2026.png')
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350])
+    await page.getByRole('button', { name: '이전 해' }).click()
+    await expect(page.getByText('완독한 책이 없어요.')).toBeVisible()
+    await expect(saveButton(page)).toBeDisabled()
+  })
+
+  test('새 탭 저장 주소는 연도별 보기도 유지한다', async ({ page }) => {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.goto('/widget?month=2026-09&view=year&theme=dark&save=1'),
+    ])
+    expect(download.suggestedFilename()).toBe('reading-calendar-2026.png')
+    await expect(page).toHaveURL(/\?month=2026-09&view=year$/)
+  })
+
   test('표지를 불러오지 못해도 저장된다', async ({ page }) => {
     await openMonth(page, '2026-09')
     const withCovers = await saveImage(page)

@@ -5,13 +5,12 @@ import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PALETTE } from '@/lib/calendar/colors'
 import { addMonths, MAX_MONTH, MIN_MONTH, monthOf, parseMonth, todayInSeoul } from '@/lib/calendar/date'
-import { renderMonthImage } from '@/lib/calendar/image'
+import { renderMonthImage, renderYearImage } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
   sortYearBooks,
   STACK_LIMIT,
-  type MonthLayout,
 } from '@/lib/calendar/layout'
 import { normalizeCalendar } from '@/lib/calendar/normalize'
 import type { CalendarResponse, DoneEntry, Entry, LocalDate, Month } from '@/lib/calendar/types'
@@ -235,14 +234,18 @@ export default function ReadingCalendar() {
     window.history.replaceState(window.history.state, '', url)
   }
 
-  const saveImage = useCallback(async (target: MonthLayout) => {
+  const saveImage = useCallback(async () => {
+    if (!calendar || !layout) return
+    const isYear = view === 'year'
     setImageState('saving')
     try {
-      const blob = await renderMonthImage(target, { title: monthLabel(target.month), weekdays: WEEKDAYS })
+      const blob = isYear
+        ? await renderYearImage(yearBooks, yearLabel(calendar.month))
+        : await renderMonthImage(layout, { title: monthLabel(calendar.month), weekdays: WEEKDAYS })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `reading-calendar-${target.month}.png`
+      link.download = `reading-calendar-${isYear ? calendar.month.slice(0, 4) : calendar.month}.png`
       link.click()
       // 다운로드가 시작되기 전에 주소가 해제되지 않게 한다
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -250,7 +253,7 @@ export default function ReadingCalendar() {
     } catch {
       setImageState('failed')
     }
-  }, [])
+  }, [calendar, layout, view, yearBooks])
 
   // 임베드에서 연 저장용 탭이면 달력을 받은 뒤 한 번 저장한다
   useEffect(() => {
@@ -262,7 +265,7 @@ export default function ReadingCalendar() {
     url.searchParams.delete('theme')
     window.history.replaceState(window.history.state, '', url)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 주소로 요청받은 저장을 시작한다
-    void saveImage(layout)
+    void saveImage()
   }, [layout, saveImage])
 
   if (invalidParam) {
@@ -352,21 +355,19 @@ export default function ReadingCalendar() {
               {refreshing ? '…' : '↻'}
             </button>
           </nav>
-          {isYear ? null : (
-            <button
-              type="button"
-              className={`${styles.navButton} ${styles.imageButton}`}
-              aria-label="인스타그램용 이미지 저장"
-              title="인스타그램용 이미지 저장"
-              aria-busy={imageState === 'saving'}
-              disabled={imageState === 'saving'}
-              onClick={() => (window.self === window.top ? void saveImage(layout) : openSaveTab(calendar.month))}
-            >
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />
-              </svg>
-            </button>
-          )}
+          <button
+            type="button"
+            className={`${styles.navButton} ${styles.imageButton}`}
+            aria-label="인스타그램용 이미지 저장"
+            title="인스타그램용 이미지 저장"
+            aria-busy={imageState === 'saving'}
+            disabled={imageState === 'saving' || (isYear && yearBooks.length === 0)}
+            onClick={() => (window.self === window.top ? void saveImage() : openSaveTab(calendar.month))}
+          >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />
+            </svg>
+          </button>
         </div>
       </header>
 
