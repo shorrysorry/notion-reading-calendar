@@ -60,6 +60,10 @@ const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
 /** 열어 둔 위젯의 데이터가 이보다 오래되면 다시 읽는다 */
 const STALE_MS = 30 * 60_000
 
+/** 배포된 데이터가 이보다 오래되면 예약 실행이 멈춘 것으로 보고 알린다 */
+const STOPPED_MS = 48 * 60 * 60_000
+const WORKFLOW_URL = 'https://github.com/shorrysorry/notion-reading-calendar/actions/workflows/pages.yml'
+
 const pagesBasePath = process.env.NEXT_PUBLIC_CALENDAR_BASE_PATH || ''
 
 async function fetchCalendar(month: Month | null, signal: AbortSignal): Promise<CalendarResponse> {
@@ -166,6 +170,7 @@ export default function ReadingCalendar() {
 
   const [view, setView] = useState<View>(searchParams.get('view') === 'year' ? 'year' : 'month')
   const [calendar, setCalendar] = useState<CalendarResponse | null>(null)
+  const [updatesStopped, setUpdatesStopped] = useState(false)
   const [pendingMonth, setPendingMonth] = useState<Month | 'initial' | null>(invalidParam ? null : 'initial')
   const [loadError, setLoadError] = useState<LoadError | null>(null)
   const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set())
@@ -187,6 +192,7 @@ export default function ReadingCalendar() {
       (data) => {
         if (controller.signal.aborted) return
         setCalendar(data)
+        setUpdatesStopped(data.fetchedAt !== undefined && Date.now() - Date.parse(data.fetchedAt) > STOPPED_MS)
         // 노션 파일 URL은 1시간 뒤 만료된다. 새로 받은 URL로 표지를 다시 시도한다.
         setBrokenCovers(new Set())
         setPendingMonth(null)
@@ -570,6 +576,12 @@ export default function ReadingCalendar() {
         </div>
         {Number.isFinite(fetchedTime) ? (
           <p>데이터 갱신 <time dateTime={calendar.fetchedAt}>{updatedAtFormat.format(fetchedTime)} (한국 시간)</time></p>
+        ) : null}
+        {updatesStopped ? (
+          <p className={styles.stopped}>
+            자동 갱신이 멈췄어요.{' '}
+            <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer">GitHub에서 확인하기</a>
+          </p>
         ) : null}
       </footer>
     </div>

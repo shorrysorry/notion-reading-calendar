@@ -450,6 +450,11 @@
   font-size: 0.75rem;
 }
 
+.stopped {
+  margin-block-start: 4px;
+  color: var(--foreground);
+}
+
 .navButton,
 .week,
 .coverText {

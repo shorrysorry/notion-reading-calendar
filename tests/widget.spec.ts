@@ -61,6 +61,33 @@ test('데이터를 가져온 시각을 한국 시간으로 표시한다', async 
   await expect(footer.locator('time')).toHaveText(/2026.*12.*12.*01:45.*한국 시간/)
 })
 
+test('데이터가 이틀 넘게 갱신되지 않았을 때만 멈췄다고 알린다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  let hours = 47
+  await page.route(isCalendarApi('2026-09'), (route) =>
+    route.fulfill({
+      json: {
+        month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], yearBooks: [],
+        fetchedAt: new Date(Date.now() - hours * 3_600_000).toISOString(),
+      },
+    }),
+  )
+  await openMonth(page, '2026-09')
+  const notice = page.getByText('자동 갱신이 멈췄어요')
+  await expect(page.locator('footer time')).toBeVisible()
+  await expect(notice).toHaveCount(0)
+
+  hours = 49
+  await page.getByRole('button', { name: '새로고침' }).click()
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole('link', { name: 'GitHub에서 확인하기' })).toHaveAttribute('href', /\/actions\/workflows\/pages\.yml$/)
+  await expectNoHorizontalScroll(page)
+
+  hours = 0
+  await page.getByRole('button', { name: '새로고침' }).click()
+  await expect(notice).toHaveCount(0)
+})
+
 test.describe('W01 너비별 완독 표지와 기간 막대', () => {
   for (const width of [320, 500, 768]) {
     test(`${width}px에서 완독 표지를 겹쳐 쌓고 가로 스크롤이 없다`, async ({ page }) => {

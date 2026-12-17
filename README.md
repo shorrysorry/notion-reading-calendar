@@ -55,6 +55,8 @@ NOTION_ONGOING_DATA_SOURCE_ID=
 
 GitHub Actions가 매시 00분·15분·30분·45분에 Notion의 도서 목록과 `Reading Log v2`를 읽습니다. 공개용 JSON에 제목, 표지, 독서 날짜, 회차를 담아 정적 사이트와 함께 배포합니다. 변경 사항은 다음 배포가 끝나면 표시됩니다. `main`에 푸시하거나 Actions에서 `Publish reading calendar`를 수동으로 실행해도 갱신됩니다. 조회에 실패하면 마지막으로 배포한 사이트가 계속 제공됩니다.
 
+GitHub은 공개 레포에 60일 동안 활동이 없으면 예약 실행을 끕니다. 데이터가 이틀 넘게 갱신되지 않으면 위젯 아래에 알림과 링크가 나타납니다. 링크에서 `Enable workflow`를 누른 뒤 `Run workflow`로 한 번 실행하면 다시 갱신됩니다.
+
 초기 설정은 GitHub의 Settings → Pages → Source에서 GitHub Actions를 선택하고, Actions secrets에 `NOTION_TOKEN`, `NOTION_BOOKS_DATA_SOURCE_ID`, `NOTION_READING_LOG_DATA_SOURCE_ID`를 추가합니다. Notion 읽기 연결에는 운영 도서 목록과 `Reading Log v2`만 연결합니다.
 
 ## 로컬 API
