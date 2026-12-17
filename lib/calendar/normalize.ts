@@ -113,5 +113,8 @@ export function normalizeCalendar(
 
   undatedOngoing.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
-  return { response: { month, today, entries, undatedOngoing }, stats }
+  const year = month.slice(0, 4)
+  const yearBooks = done.filter((entry) => entry.end.slice(0, 4) === year)
+
+  return { response: { month, today, entries, undatedOngoing, yearBooks }, stats }
 }

@@ -51,7 +51,7 @@ test('데이터를 가져온 시각을 한국 시간으로 표시한다', async 
   const fetchedAt = '2026-12-11T16:45:00.000Z'
   await page.route(isCalendarApi('2026-09'), (route) =>
     route.fulfill({
-      json: { month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], fetchedAt },
+      json: { month: '2026-09', today: '2026-09-18', entries: [], undatedOngoing: [], yearBooks: [], fetchedAt },
     }),
   )
   await openMonth(page, '2026-09')
@@ -260,6 +260,37 @@ test('토요일은 파란색, 일요일은 빨간색으로 요일과 날짜를 �
     const friday = await page.locator('time[datetime="2026-09-04"]').evaluate((day) => getComputedStyle(day).color)
     expect([saturday, sunday]).not.toContain(friday)
   }
+})
+
+test.describe('연도별 보기', () => {
+  const yearTitle = (page: Page, name: string) => page.getByRole('heading', { level: 2, name, exact: true })
+
+  for (const width of [320, 900]) {
+    test(`${width}px에서 한 해의 표지를 완독일 순으로 모아 보여 준다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await openMonth(page, '2026-09')
+      await page.getByRole('button', { name: '연도별' }).click()
+      await expect(yearTitle(page, '2026년 · 5권')).toBeVisible()
+      await expect(page).toHaveURL(/\?month=2026-09&view=year$/)
+      const names = await page.getByRole('list', { name: '2026년 완독 도서' }).getByRole('button')
+        .evaluateAll((books) => books.map((book) => book.getAttribute('aria-label')?.split(' · ')[0]))
+      expect(names).toEqual(['바다의 기록', '가을 편지', '오래된 지도', '저녁의 이름', '가을 편지'])
+      await expectNoHorizontalScroll(page)
+    })
+  }
+
+  test('해를 옮기고, 표지를 누르면 그 달의 달력이 열린다', async ({ page }) => {
+    await page.goto('/widget?view=year')
+    await expect(yearTitle(page, '2026년 · 5권')).toBeVisible()
+    await expect(page.getByRole('button', { name: '올해' })).toBeDisabled()
+    await page.getByRole('button', { name: '이전 해' }).click()
+    await expect(yearTitle(page, '2025년 · 0권')).toBeVisible()
+    await expect(page.getByText('완독한 책이 없어요.')).toBeVisible()
+    await page.getByRole('button', { name: '올해' }).click()
+    await page.getByRole('button', { name: '바다의 기록 · 9월 완독, 달력에서 보기' }).click()
+    await expect(yearTitle(page, '2026년 9월')).toBeVisible()
+    await expect(page).toHaveURL(/\?month=2026-09$/)
+  })
 })
 
 test.describe('인스타그램용 이미지 저장', () => {

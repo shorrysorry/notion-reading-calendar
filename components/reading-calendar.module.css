@@ -302,6 +302,39 @@
   overflow-wrap: anywhere;
 }
 
+.year {
+  position: relative;
+  isolation: isolate;
+  min-block-size: 200px;
+  padding-block-start: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.yearBooks {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 14px 12px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.yearBooks .cover {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.yearBooks .coverText {
+  display: flex;
+  padding: 6px;
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+}
+
 .cover img {
   display: block;
   width: 100%;
@@ -375,6 +408,15 @@
 
 .narrow .header {
   flex-wrap: wrap;
+}
+
+.narrow .headerEnd {
+  margin-inline-start: auto;
+}
+
+.narrow .yearBooks {
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 10px 8px;
 }
 
 .footer {

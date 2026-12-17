@@ -9,6 +9,7 @@ import { renderMonthImage } from '@/lib/calendar/image'
 import {
   buildMonthLayout,
   gridColumn,
+  sortYearBooks,
   STACK_LIMIT,
   type MonthLayout,
 } from '@/lib/calendar/layout'
@@ -23,11 +24,17 @@ function weekendClass(col: number): string {
   return col === 0 ? styles.sunday : col === 6 ? styles.saturday : ''
 }
 
+type View = 'month' | 'year'
+
 type LoadError = { month: Month | null }
 
 function monthLabel(month: Month): string {
   const [y, m] = month.split('-').map(Number)
   return `${y}년 ${m}월`
+}
+
+function yearLabel(month: Month): string {
+  return `${Number(month.slice(0, 4))}년`
 }
 
 function dayLabel(date: LocalDate): string {
@@ -149,6 +156,7 @@ export default function ReadingCalendar() {
   const initialMonth = monthParam === null ? null : parseMonth(monthParam)
   const invalidParam = monthParam !== null && initialMonth === null
 
+  const [view, setView] = useState<View>(searchParams.get('view') === 'year' ? 'year' : 'month')
   const [calendar, setCalendar] = useState<CalendarResponse | null>(null)
   const [pendingMonth, setPendingMonth] = useState<Month | 'initial' | null>(invalidParam ? null : 'initial')
   const [loadError, setLoadError] = useState<LoadError | null>(null)
@@ -217,6 +225,16 @@ export default function ReadingCalendar() {
 
   const layout = useMemo(() => (calendar ? buildMonthLayout(calendar) : null), [calendar])
 
+  const yearBooks = useMemo(() => (calendar ? sortYearBooks(calendar.yearBooks) : []), [calendar])
+
+  const changeView = (next: View) => {
+    setView(next)
+    const url = new URL(window.location.href)
+    if (next === 'year') url.searchParams.set('view', 'year')
+    else url.searchParams.delete('view')
+    window.history.replaceState(window.history.state, '', url)
+  }
+
   const saveImage = useCallback(async (target: MonthLayout) => {
     setImageState('saving')
     try {
@@ -279,6 +297,11 @@ export default function ReadingCalendar() {
 
   const baseMonth = pendingMonth && pendingMonth !== 'initial' ? pendingMonth : calendar.month
   const thisMonth = monthOf(calendar.today)
+  const isYear = view === 'year'
+  const periodLabel = isYear ? yearLabel : monthLabel
+  const step = isYear ? 12 : 1
+  const previous = addMonths(baseMonth, -step)
+  const next = addMonths(baseMonth, step)
   const refreshing = pendingMonth === calendar.month
   const fetchedTime = calendar.fetchedAt ? Date.parse(calendar.fetchedAt) : NaN
 
@@ -295,6 +318,11 @@ export default function ReadingCalendar() {
       onError={() => setBrokenCovers((prev) => new Set(prev).add(entry.id))}
     />
   )
+  const loadingOverlay = (
+    <div className={styles.loadingOverlay} role="status">
+      {pendingMonth && pendingMonth !== 'initial' ? <span>{periodLabel(pendingMonth)} 불러오는 중…</span> : null}
+    </div>
+  )
   const openBooks = openDate ? layout.coversByDate.get(openDate) : undefined
 
   return (
@@ -302,132 +330,168 @@ export default function ReadingCalendar() {
       <header className={styles.header}>
         <div className={styles.headerStart}>
           <ThemeToggle />
-          <h2 className={styles.title}>{monthLabel(calendar.month)}</h2>
+          <h2 className={styles.title}>
+            {isYear ? `${yearLabel(calendar.month)} · ${yearBooks.length}권` : monthLabel(calendar.month)}
+          </h2>
+          <button type="button" className={styles.navButton} onClick={() => changeView(isYear ? 'month' : 'year')}>
+            {isYear ? '월별' : '연도별'}
+          </button>
         </div>
         <div className={styles.headerEnd}>
-          <nav className={styles.nav} aria-label="월 이동">
-            <button type="button" className={styles.navButton} aria-label="이전 달" disabled={baseMonth <= MIN_MONTH} onClick={() => go(addMonths(baseMonth, -1))}>
+          <nav className={styles.nav} aria-label={isYear ? '연도 이동' : '월 이동'}>
+            <button type="button" className={styles.navButton} aria-label={isYear ? '이전 해' : '이전 달'} disabled={previous < MIN_MONTH} onClick={() => go(previous)}>
               ‹
             </button>
-            <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={baseMonth === thisMonth}>
-              이번 달
+            <button type="button" className={styles.navButton} onClick={() => go(thisMonth)} disabled={periodLabel(baseMonth) === periodLabel(thisMonth)}>
+              {isYear ? '올해' : '이번 달'}
             </button>
-            <button type="button" className={styles.navButton} aria-label="다음 달" disabled={baseMonth >= MAX_MONTH} onClick={() => go(addMonths(baseMonth, 1))}>
+            <button type="button" className={styles.navButton} aria-label={isYear ? '다음 해' : '다음 달'} disabled={next > MAX_MONTH} onClick={() => go(next)}>
               ›
             </button>
             <button type="button" className={`${styles.navButton} ${styles.refreshButton}`} aria-label="새로고침" aria-busy={refreshing} onClick={() => go(calendar.month)}>
               {refreshing ? '…' : '↻'}
             </button>
           </nav>
-          <button
-            type="button"
-            className={`${styles.navButton} ${styles.imageButton}`}
-            aria-label="인스타그램용 이미지 저장"
-            title="인스타그램용 이미지 저장"
-            aria-busy={imageState === 'saving'}
-            disabled={imageState === 'saving'}
-            onClick={() => (window.self === window.top ? void saveImage(layout) : openSaveTab(calendar.month))}
-          >
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />
-            </svg>
-          </button>
+          {isYear ? null : (
+            <button
+              type="button"
+              className={`${styles.navButton} ${styles.imageButton}`}
+              aria-label="인스타그램용 이미지 저장"
+              title="인스타그램용 이미지 저장"
+              aria-busy={imageState === 'saving'}
+              disabled={imageState === 'saving'}
+              onClick={() => (window.self === window.top ? void saveImage(layout) : openSaveTab(calendar.month))}
+            >
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5" />
+              </svg>
+            </button>
+          )}
         </div>
       </header>
 
-      <div className={styles.weekdays} aria-hidden="true">
-        {WEEKDAYS.map((d, col) => (
-          <span key={d} className={weekendClass(col)}>{d}</span>
-        ))}
-      </div>
-
-      <div className={styles.monthGrid}>
-        <div className={styles.loadingOverlay} role="status">
-          {pendingMonth && pendingMonth !== 'initial' ? (
-            <span>{monthLabel(pendingMonth)} 불러오는 중…</span>
-          ) : null}
-        </div>
-        {layout.weeks.map((week, weekIndex) => {
-          const laneCount = week.segments.reduce((count, { lane }) => Math.max(count, lane + 1), 0)
-          const rows = laneCount > 0 ? `max-content repeat(${laneCount}, var(--bar-row)) 1fr` : 'max-content 1fr'
-          return (
-            <div key={weekIndex} className={styles.week}>
-              <div className={styles.weekGrid} style={{ gridTemplateRows: rows }}>
-                {week.days.map((date, col) => date && (
-                  <time
-                    key={date}
-                    dateTime={date}
-                    className={[styles.dayNumber, date === calendar.today && styles.today, weekendClass(col)].filter(Boolean).join(' ')}
-                    style={{ gridColumn: col + 1, gridRow: 1 }}
-                  >
-                    {Number(date.slice(8))}
-                  </time>
-                ))}
-
-                {week.segments.map((segment) => (
-                  <div
-                    key={segment.entryId}
-                    className={styles.bar}
-                    style={{ gridColumn: gridColumn(segment), gridRow: segment.lane + 2 }}
-                  >
-                    <span className={styles.barBand} style={{ background: PALETTE[segment.colorIndex] }}>
-                      {segment.title}
-                      <span className={styles.screenReaderOnly}>
-                        {segment.status === 'done' ? ' · 완독 기간' : ' · 읽는 중'}
-                      </span>
-                    </span>
-                  </div>
-                ))}
-
-                {week.days.map((date, col) => {
-                  if (!date) return null
-                  const covers = layout.coversByDate.get(date)
-                  if (!covers) return null
-                  if (covers.length > 1) {
-                    const stack = covers.slice(0, STACK_LIMIT)
-                    return (
-                      <div key={date} className={styles.coverCell} style={{ gridColumn: col + 1, gridRow: '2 / -1' }}>
-                        <button
-                          type="button"
-                          className={styles.stack}
-                          style={{ '--behind': stack.length - 1 } as CSSProperties}
-                          aria-label={`${dayLabel(date)} 완독 도서 ${covers.length}권 펼쳐 보기`}
-                          aria-haspopup="dialog"
-                          onClick={() => setOpenDate(date)}
-                        >
-                          {stack.map((entry, depth) => (
-                            <span
-                              key={entry.id}
-                              className={`${coverClass(entry)} ${styles.stackLayer}`}
-                              style={{ '--depth': depth, zIndex: STACK_LIMIT - depth } as CSSProperties}
-                            >
-                              {renderFace(entry)}
-                            </span>
-                          ))}
-                          {covers.length >= STACK_LIMIT ? <span className={styles.stackCount}>+{covers.length - 1}</span> : null}
-                        </button>
-                      </div>
-                    )
-                  }
-                  return (
-                    <ul
-                      key={date}
-                      className={styles.coverCell}
-                      role="list"
-                      aria-label={`${date} 완독 도서`}
-                      style={{ gridColumn: col + 1, gridRow: '2 / -1' }}
+      {isYear ? (
+        <div className={styles.year}>
+          {loadingOverlay}
+          {yearBooks.length > 0 ? (
+            <ul className={styles.yearBooks} role="list" aria-label={`${yearLabel(calendar.month)} 완독 도서`}>
+              {yearBooks.map((entry) => {
+                const month = Number(entry.end.slice(5, 7))
+                return (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      className={coverClass(entry)}
+                      aria-label={`${entry.title} · ${month}월 완독, 달력에서 보기`}
+                      onClick={() => {
+                        changeView('month')
+                        go(monthOf(entry.end))
+                      }}
                     >
-                      {covers.map((entry) => (
-                        <li key={entry.id} className={coverClass(entry)}>{renderFace(entry)}</li>
-                      ))}
-                    </ul>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+                      {renderFace(entry)}
+                    </button>
+                    <p aria-hidden="true">{month}월</p>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className={styles.message}>완독한 책이 없어요.</p>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className={styles.weekdays} aria-hidden="true">
+            {WEEKDAYS.map((d, col) => (
+              <span key={d} className={weekendClass(col)}>{d}</span>
+            ))}
+          </div>
+
+          <div className={styles.monthGrid}>
+            {loadingOverlay}
+            {layout.weeks.map((week, weekIndex) => {
+              const laneCount = week.segments.reduce((count, { lane }) => Math.max(count, lane + 1), 0)
+              const rows = laneCount > 0 ? `max-content repeat(${laneCount}, var(--bar-row)) 1fr` : 'max-content 1fr'
+              return (
+                <div key={weekIndex} className={styles.week}>
+                  <div className={styles.weekGrid} style={{ gridTemplateRows: rows }}>
+                    {week.days.map((date, col) => date && (
+                      <time
+                        key={date}
+                        dateTime={date}
+                        className={[styles.dayNumber, date === calendar.today && styles.today, weekendClass(col)].filter(Boolean).join(' ')}
+                        style={{ gridColumn: col + 1, gridRow: 1 }}
+                      >
+                        {Number(date.slice(8))}
+                      </time>
+                    ))}
+
+                    {week.segments.map((segment) => (
+                      <div
+                        key={segment.entryId}
+                        className={styles.bar}
+                        style={{ gridColumn: gridColumn(segment), gridRow: segment.lane + 2 }}
+                      >
+                        <span className={styles.barBand} style={{ background: PALETTE[segment.colorIndex] }}>
+                          {segment.title}
+                          <span className={styles.screenReaderOnly}>
+                            {segment.status === 'done' ? ' · 완독 기간' : ' · 읽는 중'}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+
+                    {week.days.map((date, col) => {
+                      if (!date) return null
+                      const covers = layout.coversByDate.get(date)
+                      if (!covers) return null
+                      if (covers.length > 1) {
+                        const stack = covers.slice(0, STACK_LIMIT)
+                        return (
+                          <div key={date} className={styles.coverCell} style={{ gridColumn: col + 1, gridRow: '2 / -1' }}>
+                            <button
+                              type="button"
+                              className={styles.stack}
+                              style={{ '--behind': stack.length - 1 } as CSSProperties}
+                              aria-label={`${dayLabel(date)} 완독 도서 ${covers.length}권 펼쳐 보기`}
+                              aria-haspopup="dialog"
+                              onClick={() => setOpenDate(date)}
+                            >
+                              {stack.map((entry, depth) => (
+                                <span
+                                  key={entry.id}
+                                  className={`${coverClass(entry)} ${styles.stackLayer}`}
+                                  style={{ '--depth': depth, zIndex: STACK_LIMIT - depth } as CSSProperties}
+                                >
+                                  {renderFace(entry)}
+                                </span>
+                              ))}
+                              {covers.length >= STACK_LIMIT ? <span className={styles.stackCount}>+{covers.length - 1}</span> : null}
+                            </button>
+                          </div>
+                        )
+                      }
+                      return (
+                        <ul
+                          key={date}
+                          className={styles.coverCell}
+                          role="list"
+                          aria-label={`${date} 완독 도서`}
+                          style={{ gridColumn: col + 1, gridRow: '2 / -1' }}
+                        >
+                          {covers.map((entry) => (
+                            <li key={entry.id} className={coverClass(entry)}>{renderFace(entry)}</li>
+                          ))}
+                        </ul>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
 
       {openDate && openBooks ? (
         <DayBooksDialog title={`${dayLabel(openDate)} 완독 · ${openBooks.length}권`} onClose={() => setOpenDate(null)}>
@@ -442,7 +506,7 @@ export default function ReadingCalendar() {
         </DayBooksDialog>
       ) : null}
 
-      {calendar.undatedOngoing.length > 0 ? (
+      {!isYear && calendar.undatedOngoing.length > 0 ? (
         <section className={styles.undated} aria-label="시작일 미기록">
           <h3 className={styles.undatedTitle}>시작일 미기록</h3>
           <ul className={styles.undatedList} role="list">
@@ -456,7 +520,7 @@ export default function ReadingCalendar() {
         <div aria-live="polite">
           {loadError ? (
             <p role="alert">
-              {loadError.month ? `${monthLabel(loadError.month)}을 ` : ''}불러오지 못했어요.{' '}
+              {loadError.month ? `${periodLabel(loadError.month)}을 ` : ''}불러오지 못했어요.{' '}
               <button type="button" className={styles.textButton} onClick={() => go(loadError.month)}>
                 다시 시도
               </button>

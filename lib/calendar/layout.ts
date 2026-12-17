@@ -62,6 +62,11 @@ export function compareCompletionOrder(a: DoneEntry, b: DoneEntry): number {
   return aOrder - bOrder || byId(a, b)
 }
 
+/** 한 해에 완독한 책을 완독일, 등록 순으로 정렬한다 */
+export function sortYearBooks(books: DoneEntry[]): DoneEntry[] {
+  return [...books].sort((a, b) => (a.end < b.end ? -1 : a.end > b.end ? 1 : compareCompletionOrder(a, b)))
+}
+
 export function buildMonthLayout(calendar: CalendarResponse): MonthLayout {
   const { month, today } = calendar
   const first = firstDayOfMonth(month)

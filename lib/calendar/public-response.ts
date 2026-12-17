@@ -18,6 +18,7 @@ export function publicCalendarResponse(response: CalendarResponse, scope: Public
     undatedOngoing: publicCalendarEntries(response.undatedOngoing, scope).map((entry) => ({
       ...entry, status: 'ongoing', start: null, end: null,
     })),
+    yearBooks: publicCalendarEntries(response.yearBooks, scope).filter((entry) => entry.status === 'done'),
   }
 }
 

@@ -35,6 +35,8 @@ export type CalendarResponse = {
   /** 선택 월에 표시할 항목 */
   entries: Entry[]
   undatedOngoing: UndatedOngoingEntry[]
+  /** 선택 월이 속한 해에 완독한 모든 회차 */
+  yearBooks: DoneEntry[]
 }
 
 export type ErrorResponse = {
