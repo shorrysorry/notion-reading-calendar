@@ -57,6 +57,9 @@ const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
   hourCycle: 'h23',
 })
 
+/** 열어 둔 위젯의 데이터가 이보다 오래되면 다시 읽는다 */
+const STALE_MS = 30 * 60_000
+
 const pagesBasePath = process.env.NEXT_PUBLIC_CALENDAR_BASE_PATH || ''
 
 async function fetchCalendar(month: Month | null, signal: AbortSignal): Promise<CalendarResponse> {
@@ -172,9 +175,11 @@ export default function ReadingCalendar() {
 
   const rootRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const requestedAtRef = useRef(0)
 
   // 요청은 항상 마지막 것만 반영한다. 상태 변경은 응답 콜백에서만 한다.
-  const request = useCallback((month: Month | null, updateUrl: boolean) => {
+  const request = useCallback((month: Month | null, updateUrl: boolean, silent = false) => {
+    requestedAtRef.current = Date.now()
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -194,7 +199,8 @@ export default function ReadingCalendar() {
         }
       },
       () => {
-        if (controller.signal.aborted) return
+        // 자동 갱신은 실패해도 보던 달력을 그대로 두고 다음 차례에 다시 시도한다
+        if (controller.signal.aborted || silent) return
         setPendingMonth(null)
         setLoadError({ month })
       },
@@ -217,6 +223,23 @@ export default function ReadingCalendar() {
     // 첫 조회는 마운트 시 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 노션을 며칠 켜 두어도 옛 기록이 남지 않게, 화면에 보일 때 오래된 데이터를 조용히 다시 읽는다
+  useEffect(() => {
+    if (!calendar || pendingMonth) return
+    const refreshIfStale = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - requestedAtRef.current < STALE_MS) return
+      // 달을 고르지 않은 위젯은 달이 바뀌면 새 달로 넘어간다
+      const picked = new URL(window.location.href).searchParams.has('month')
+      request(picked ? calendar.month : null, false, true)
+    }
+    document.addEventListener('visibilitychange', refreshIfStale)
+    const timer = setInterval(refreshIfStale, 60_000)
+    return () => {
+      document.removeEventListener('visibilitychange', refreshIfStale)
+      clearInterval(timer)
+    }
+  }, [calendar, pendingMonth, request])
 
   // 레이아웃 기준은 위젯의 가용 너비다
   useLayoutEffect(() => {

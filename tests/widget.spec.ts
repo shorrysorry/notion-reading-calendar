@@ -234,6 +234,58 @@ test('새로고침 요청이 진행되는 동안 달력 위치가 유지된다',
   expect(await top()).toBe(before)
 })
 
+test.describe('열어 둔 위젯의 자동 갱신', () => {
+  const body = (month: string, title: string) => ({
+    month,
+    today: `${month}-18`,
+    entries: [{ id: 'done:1:a', bookId: 'a', title, coverUrl: null, pageUrl: null, status: 'done', start: null, end: `${month}-10` }],
+    undatedOngoing: [],
+    yearBooks: [],
+  })
+
+  test('30분이 지나면 보던 달을 다시 읽고, 실패하면 화면을 유지한 채 다음에 다시 시도한다', async ({ page }) => {
+    await page.clock.install()
+    let count = 0
+    await page.route(isCalendarApi('2026-09'), (route) => {
+      count++
+      return count === 2 ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: body('2026-09', `책 ${count}`) })
+    })
+    await openMonth(page, '2026-09')
+    await expect(page.getByText('책 1')).toBeVisible()
+    await page.clock.runFor('25:00')
+    expect(count).toBe(1)
+
+    await page.clock.runFor('06:00')
+    await expect.poll(() => count).toBe(2)
+    await expect(page.getByText('책 1')).toBeVisible()
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
+
+    await page.clock.runFor('31:00')
+    await expect(page.getByText('책 3')).toBeVisible()
+  })
+
+  test('달을 고르지 않은 위젯은 달이 바뀌면 새 달을 보여 주고, 숨겨진 동안에는 읽지 않는다', async ({ page }) => {
+    await page.clock.install()
+    let count = 0
+    await page.route((url) => url.pathname === '/api/calendar', (route) => {
+      count++
+      return route.fulfill({ json: count === 1 ? body('2026-12', '십이월 책') : body('2027-01', '일월 책') })
+    })
+    await page.goto('/widget')
+    await expect(page.getByRole('heading', { level: 2, name: '2026년 12월' })).toBeVisible()
+    const setVisibility = (state: string) => page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { value, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+    await setVisibility('hidden')
+    await page.clock.runFor('02:00:00')
+    expect(count).toBe(1)
+    await setVisibility('visible')
+    await expect(page.getByRole('heading', { level: 2, name: '2027년 1월' })).toBeVisible()
+    expect(count).toBe(2)
+  })
+})
+
 test('새로고침하면 깨졌던 표지를 다시 불러온다', async ({ page }) => {
   const coverA = '**/fixtures/cover-a.webp'
   await page.route(coverA, (route) => route.abort())
